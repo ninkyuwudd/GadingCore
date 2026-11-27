@@ -1,0 +1,27 @@
+server {
+    listen 8080;
+    listen [::]:8080;
+
+    root /var/www/gadingmurni/public;
+    server_name _;
+
+    index index.php;
+
+    access_log /var/log/nginx/access.gadingmurni.log;
+    error_log /var/log/nginx/error.gadingmurni.log;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ .php$ {
+        include snippets/fastcgi-php.conf;
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        fastcgi_buffers 16 16k;
+        fastcgi_buffer_size 32k;
+        fastcgi_read_timeout 300;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_intercept_errors on;
+    }
+}

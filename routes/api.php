@@ -1,0 +1,217 @@
+<?php
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\BranchController;
+use App\Http\Controllers\MasterDataController;
+use App\Http\Controllers\MachineController;
+use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\ImageController;
+use App\Http\Controllers\ServiceController;
+use App\Http\Controllers\Admin;
+use App\Http\Controllers\MasterMachineController;
+use App\Http\Controllers\InboxController;
+
+/*
+|--------------------------------------------------------------------------
+| API Routes
+|--------------------------------------------------------------------------
+|
+| Here is where you can register API routes for your application. These
+| routes are loaded by the RouteServiceProvider and all of them will
+| be assigned to the "api" middleware group. Make something great!
+|
+*/
+
+// Public access
+// GET /v1/branch/by-city
+Route::get('branch/by-city', [BranchController::class, 'getByCity']);
+Route::prefix('master')->group(function () {
+    Route::get('city', [ MasterDataController::class, 'getCities']);
+    Route::get('mst_machine', [ MasterDataController::class, 'getMstMachines']);
+    Route::get('mst_machine/{barcode}', [ MasterDataController::class, 'findMstMachineByBarcode']);
+});
+
+// grouping `/auth` prefix to all routes
+Route::prefix('auth')->group(function () {
+    // POST /v1/auth/register
+    Route::post('register', [AuthController::class, 'register']);
+    // POST /v1/auth/login
+    Route::post('login', [AuthController::class, 'login']);
+    // POST /v1/auth/forgot-password
+    Route::post('forgot-password', [AuthController::class, 'requestResetPassword']);
+    // POST /v1/auth/reset-password
+    Route::post('reset-password', [AuthController::class, 'resetPassword']);
+    // POST /v1/auth/email/verify
+    // Route::get('email/verify', [AuthController::class, 'verificationNotice'])
+    //     ->name('verification.notice');
+    // POST /v1/email/verify/{id}/{hash}
+    // Route::get('email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    //     ->name('verification.verify');
+    // Route::post('email/verification-notification', [AuthController::class, 'resendEmailVerification'])
+    //     ->middleware([ 'verifiedCustom', 'jwt.auth' ])->name('verification.send');
+
+    Route::middleware('jwt.auth')->group(function () {
+        Route::post('change-password', [AuthController::class, 'changePassword']);
+        Route::post('device-token', [AuthController::class, 'updateDeviceToken']);
+        Route::post('verify', [AuthController::class, 'verifyRegistration']);
+        Route::post('email/verification-notification', [AuthController::class, 'resendVerifyEmail']);
+
+        Route::post('otp', [AuthController::class, 'requestOtp']);
+    });
+});
+
+Route::middleware('jwt.auth')->group(function () {
+    // grouping `/customer` prefix to all routes
+    Route::prefix('customer')->group(function () {
+        // GET /v1/customer/profile
+        Route::get('profile', [CustomerController::class, 'getProfile']);
+        // PUT /v1/customer/datacompletion
+        Route::put('address', [CustomerController::class, 'fillAddressData']);
+        Route::put('profile', [CustomerController::class, 'fillProfileData']);
+    });
+
+    Route::prefix('machine')->group(function () {
+        Route::get('', [MachineController::class, 'index']);
+        Route::get('search', [MachineController::class, 'simpleSearch']);
+        Route::get('{id}', [MachineController::class, 'find']);
+        Route::post('', [MachineController::class, 'create']);
+        Route::put('{id}', [MachineController::class, 'update']);
+        Route::delete('{id}', [MachineController::class, 'delete']);
+    });
+
+    Route::prefix('master-machine')->group(function () {
+        Route::get('', [MasterMachineController::class, 'index']);
+        Route::get('{id}', [MasterMachineController::class, 'find']);
+    });
+
+    Route::prefix('service')->group(function () {
+        Route::get('', [ServiceController::class, 'index']);
+        Route::get('{service_id}', [ServiceController::class, 'getDetail']);
+        Route::post('booking', [ServiceController::class, 'customerBooking']);
+        Route::put('booking/{service_id}', [ServiceController::class, 'customerUpdateBooking']);
+        Route::put('{service_id}/cancel', [ServiceController::class, 'cancel']);
+        Route::put('{service_id}/finish', [ServiceController::class, 'finish']);
+    });
+
+    // POST /v1/image/upload
+    Route::post('image/upload', [ImageController::class, 'upload']);
+
+
+    Route::prefix('inbox')->group(function () {
+        Route::get('', [InboxController::class, 'index']);
+        Route::get('count', [InboxController::class, 'count']);
+        Route::post('read/{id}', [InboxController::class, 'read']);
+        Route::post('read-all', [InboxController::class, 'readAll']);
+    });
+
+    Route::prefix('admin')->group(function() {
+        Route::get('dashboard', [Admin\ServiceController::class, 'analytics']);
+        Route::prefix('role')->group(function() {
+            // GET /v1/admin/role
+            Route::get('', [RoleController::class, 'index']);
+            // GET /v1/admin/role/{role_id}
+            Route::get('{role_id}', [RoleController::class, 'detail']);
+            // POST /v1/admin/role
+            Route::post('', [RoleController::class, 'create']);
+            // PUT /v1/admin/role/{role_id}
+            Route::put('{role_id}', [RoleController::class, 'update']);
+        });
+
+        Route::prefix('profile')->group(function() {
+            // GET /v1/admin/profile
+            Route::get('', [UserController::class, 'getSelfProfile']);
+            // PUT /v1/admin/profile
+            Route::put('', [UserController::class, 'selfProfileUpdate']);
+        });
+
+        Route::prefix('user')->group(function() {
+            // GET /v1/admin/user
+            Route::get('', [UserController::class, 'index']);
+            // GET /v1/admin/user/search
+            Route::get('search', [UserController::class, 'simpleSearch']);
+            // GET /v1/admin/user/{user_id}
+            Route::get('{user_id}', [UserController::class, 'detail']);
+            // POST /v1/admin/user
+            Route::post('', [UserController::class, 'create']);
+            // PUT /v1/admin/user/{user_id}
+            Route::put('{user_id}', [UserController::class, 'update']);
+        });
+
+        Route::prefix('machine')->group(function() {
+            // GET /v1/admin/machine/search
+            Route::get('', [Admin\MachineController::class, 'index']);
+            Route::get('search', [Admin\MachineController::class, 'search']);
+            Route::get('{id}', [Admin\MachineController::class, 'find']);
+        });
+
+        Route::prefix('master-machine')->group(function () {
+            Route::get('', [Admin\MasterMachineController::class, 'index']);
+            Route::get('import-template', [Admin\MasterMachineController::class, 'importTemplate']);
+            Route::post('import', [Admin\MasterMachineController::class, 'import']);
+            Route::get('{id}', [Admin\MasterMachineController::class, 'find']);
+            Route::post('', [Admin\MasterMachineController::class, 'create']);
+            Route::put('{id}', [Admin\MasterMachineController::class, 'update']);
+            Route::delete('{id}', [Admin\MasterMachineController::class, 'delete']);
+        });
+
+        Route::prefix('machine-category')->group(function () {
+            Route::get('', [Admin\MachineCategoryController::class, 'index']);
+            Route::get('{id}', [Admin\MachineCategoryController::class, 'find']);
+            Route::post('', [Admin\MachineCategoryController::class, 'create']);
+            Route::put('{id}', [Admin\MachineCategoryController::class, 'update']);
+            Route::delete('{id}', [Admin\MachineCategoryController::class, 'delete']);
+        });
+
+        // grouping `/branch` prefix to all routes
+        Route::prefix('branch')->group(function () {
+            // GET /v1/admin/branch
+            Route::get('', [BranchController::class, 'getList']);
+            // POST /v1/admin/branch
+            Route::post('', [BranchController::class, 'create']);
+            // PUT /v1/admin/branch/{branch_id}
+            Route::put('{branch_id}', [BranchController::class, 'update']);
+            // GET /v1/admin/branch/{branch_id}
+            Route::get('{branch_id}', [BranchController::class, 'getDetail']);
+        });
+
+        Route::prefix('service')->group(function() {
+            // GET /v1/admin/service
+            Route::get('', [Admin\ServiceController::class, 'index']);
+            Route::get('technician-locations', [Admin\TechnicianLocationController::class, 'index']);
+            Route::get('export', [Admin\ServiceController::class, 'export']);
+            Route::get('export-activity', [Admin\ServiceController::class, 'exportActivity']);
+            // POST /v1/admin/service
+            Route::post('', [Admin\ServiceController::class, 'create']);
+            // GET /v1/admin/service/{service_id}
+            Route::get('{service_id}', [Admin\ServiceController::class, 'getDetail']);
+            // PUT /v1/admin/service/{service_id}/accept
+            Route::put('{service_id}/data', [Admin\ServiceController::class, 'updateData']);
+            // PUT /v1/admin/service/{service_id}/accept
+            Route::put('{service_id}/accepted', [Admin\ServiceController::class, 'accept']);
+            // PUT /v1/admin/service/{service_id}/reject
+            Route::put('{service_id}/reject', [Admin\ServiceController::class, 'reject']);
+            // PUT /v1/admin/service/{service_id}/assign
+            Route::put('{service_id}/assign', [Admin\ServiceController::class, 'assignTechnician']);
+            // PUT /v1/admin/service/{service_id}/processing
+            Route::put('{service_id}/processing', [Admin\ServiceController::class, 'processing']);
+            // PUT /v1/admin/service/{service_id}/waiting-approval
+            Route::put('{service_id}/waiting-approval', [Admin\ServiceController::class, 'toApproval']);
+            // PUT /v1/admin/service/{service_id}/list
+            Route::post('{service_id}/list', [Admin\ServiceController::class, 'updateList']);
+            // PUT /v1/admin/service/{service_id}/log-geo-location
+            Route::post('{service_id}/geo-location', [Admin\ServiceController::class, 'logGeoLocation']);
+        });
+
+        Route::prefix('customer')->group(function () {
+            Route::get('', [Admin\CustomerController::class, 'index']);
+            Route::get('{id}', [Admin\CustomerController::class, 'find']);
+            Route::post('', [Admin\CustomerController::class, 'create']);
+            Route::put('{id}', [Admin\CustomerController::class, 'update']);
+            Route::delete('{id}', [Admin\CustomerController::class, 'delete']);
+        });
+    });
+});
