@@ -115,6 +115,8 @@ Route::middleware('jwt.auth')->group(function () {
         Route::get('dashboard', [Admin\ServiceController::class, 'analytics']);
         Route::get('performance', [Admin\PerformanceReportController::class, 'index']);
         Route::get('performance/export', [Admin\PerformanceReportController::class, 'export']);
+        Route::get('advanced-analysis', [Admin\AdvancedReportController::class, 'index']);
+        Route::get('advanced-analysis/export', [Admin\AdvancedReportController::class, 'export']);
         Route::prefix('role')->group(function() {
             // GET /v1/admin/role
             Route::get('', [RoleController::class, 'index']);
