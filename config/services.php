@@ -3,6 +3,9 @@
 return [
 
     'notification' => ['url' => env('NOTIFICATION_URL')],
+    'fonnte' => [
+        'token' => env('FONNTE_TOKEN'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

@@ -45,6 +45,10 @@ class UserController extends Controller
 
     public function detail(string $user_id)
     {
+        $targetType = User::whereKey($user_id)->value('type');
+        if ($targetType === Role::TYPE_CUSTOMER) {
+            app(CustomerReportController::class)->customer($user_id);
+        }
         try {
             $user = $this->userUC->getDetail($user_id);
 
@@ -138,6 +142,14 @@ class UserController extends Controller
                 if (empty($branches)) {
                     return $this->success(trans('messages.success'), ['users' => []]);
                 }
+            }
+
+            if ($request->filled('branch_id')) {
+                $requestedBranch = $request->input('branch_id');
+                if ($user->type !== Role::TYPE_SUPER_ADMIN && !in_array($requestedBranch, $branches, true)) {
+                    return $this->success(trans('messages.success'), ['users' => []]);
+                }
+                $branches = [$requestedBranch];
             }
 
             $users = $this->userUC->simpleSearch($keyword, $type, $branches);

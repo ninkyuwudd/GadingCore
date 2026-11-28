@@ -18,6 +18,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use Illuminate\Support\Facades\DB;
 
 class ServiceController extends Controller
 {
@@ -64,24 +65,48 @@ class ServiceController extends Controller
         abort_unless(in_array($user->type, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN, Role::TYPE_HEAD_TECH, Role::TYPE_TECH], true), 403);
         $request->validate([
             'branch_id' => 'nullable|exists:branches,id',
+            'branch_ids' => 'nullable|array|max:100',
+            'branch_ids.*' => 'distinct|exists:branches,id',
             'from_booking_date' => 'nullable|date_format:Y-m-d',
             'to_booking_date' => 'nullable|date_format:Y-m-d|after_or_equal:from_booking_date',
+            'from_created_date' => 'nullable|date_format:Y-m-d',
+            'to_created_date' => 'nullable|date_format:Y-m-d|after_or_equal:from_created_date',
         ]);
         $params = $request->only(['page', 'size', 'booking_code', 'customer_name', 'technician_name', 'status',
-            'from_booking_date', 'to_booking_date', 'user_customer_id', 'user_technician_id']);
+            'from_booking_date', 'to_booking_date', 'from_created_date', 'to_created_date', 'user_customer_id', 'user_technician_id', 'service_type', 'branch_unknown', 'machine_id']);
+        if ($user->type !== Role::TYPE_SUPER_ADMIN) unset($params['branch_unknown']);
         $params['status_filtered'] = in_array($user->type, [Role::TYPE_TECH, Role::TYPE_HEAD_TECH], true) ? [Status::PENDING] : [];
         $branchId = $request->input('branch_id');
+        $branchIds = $request->input('branch_ids', []);
+        abort_if($branchId && $branchIds, 422, 'Gunakan satu filter cabang.');
         if ($user->type !== Role::TYPE_SUPER_ADMIN) {
             $allowedBranches = $user->branches->pluck('id')->all();
             abort_if($branchId && !in_array($branchId, $allowedBranches, true), 403);
-            $params['branches'] = $branchId ? [$branchId] : $allowedBranches;
+            abort_if(array_diff($branchIds, $allowedBranches), 403);
+            $params['branches'] = $branchId ? [$branchId] : ($branchIds ?: $allowedBranches);
+            $params['include_unassigned_pending'] = $user->type === Role::TYPE_ADMIN && !$branchId && !$branchIds;
         } elseif ($branchId) {
             $params['branches'] = [$branchId];
+        } elseif ($branchIds) {
+            $params['branches'] = $branchIds;
         }
         if ($user->type === Role::TYPE_TECH) {
             $params['user_technician_id'] = $user->id;
         }
         return $params;
+    }
+
+    private function authorizeService(string $id, array $roles): void
+    {
+        $user = auth()->user();
+        abort_unless(in_array($user->type, $roles, true), 403);
+        $service = \App\Entities\Service::with('customer.branches')->findOrFail($id);
+        if ($user->type === Role::TYPE_SUPER_ADMIN) return;
+        $branches = $user->branches->pluck('id');
+        $pending = $user->type === Role::TYPE_ADMIN && !$service->branch_id && $service->status === Status::PENDING
+            && $service->customer->branches->pluck('id')->intersect($branches)->isNotEmpty();
+        abort_unless(($service->branch_id && $branches->contains($service->branch_id)) || $pending, 403);
+        if ($user->type === Role::TYPE_TECH) abort_unless($service->user_technician_id === $user->id, 403);
     }
 
     public function export(Request $request)
@@ -91,17 +116,17 @@ class ServiceController extends Controller
         $book = new Spreadsheet();
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('Data Service');
-        $headers = ['No. Booking', 'Tanggal Dibuat', 'Tanggal Booking', 'Pelanggan', 'Perusahaan', 'Cabang', 'Teknisi', 'Jadwal Service', 'Mesin', 'Layanan', 'Status'];
+        $headers = ['No. Booking', 'Tanggal Dibuat', 'Tanggal Booking', 'Pelanggan', 'Perusahaan', 'Cabang Penanggung Jawab', 'Teknisi', 'Jadwal Service', 'Mesin', 'Layanan', 'Status', 'ID WO', 'ID Pelanggan', 'ID Mesin', 'Nomor Seri', 'Keluhan', 'Mulai Service', 'Selesai Perbaikan Teknisi', 'Waktu Diterima', 'Respons (menit)', 'Order ke Selesai Perbaikan (menit)', 'Deskripsi Service', 'Cabang Pelanggan Saat Ini (belum diverifikasi)'];
         $sheet->fromArray([$headers]);
-        $sheet->getStyle('A1:K1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:W1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:K1');
+        $sheet->setAutoFilter('A1:W1');
         foreach ($services as $index => $service) {
-            $branches = $service->customer?->branches ?? collect();
-            if (array_key_exists('branches', $params)) $branches = $branches->whereIn('id', $params['branches']);
+            $acceptedAt = $service->logs->where('service_status', Status::ACCEPTED)->whereNotNull('timestamp')->sortBy('timestamp')->first()?->timestamp;
+            $finishedAt = $service->detail?->finish_datetime;
             $values = [
                 $service->booking_code, $service->created_at?->format('Y-m-d H:i:s'), $service->booking_datetime,
-                $service->customer?->name, $service->customer?->customer?->company_name, $branches->pluck('name')->implode(', '),
+                $service->customer?->name, $service->customer?->customer?->company_name, $service->branch?->name ?? 'Belum diketahui',
                 $service->technician?->name, $service->detail?->schedule_datetime,
                 $service->machine?->masterMachine?->name ?? $service->machine?->name,
                 ['SERVICES' => 'Servis', 'NEW_INSTALL' => 'Install Baru'][$service->service_type] ?? $service->service_type,
@@ -109,11 +134,20 @@ class ServiceController extends Controller
                     Status::ONGOING2 => 'Outstanding', Status::PROCESSING => 'Proses Perbaikan',
                     Status::VALIDATING => 'Persetujuan Customer', Status::FINISHED => 'Finish',
                     Status::REJECTED => 'Ditolak', Status::CANCELED => 'Cancel'][$service->status] ?? 'Tidak diketahui',
+                $service->id, $service->user_customer_id, $service->machine_id, $service->machine?->serial_number,
+                $service->detail?->problem, $service->detail?->start_datetime, $finishedAt, $acceptedAt,
+                $acceptedAt && $service->created_at ? \Carbon\Carbon::parse($service->created_at)->diffInMinutes(\Carbon\Carbon::parse($acceptedAt), false) : null,
+                $finishedAt && $service->created_at ? \Carbon\Carbon::parse($service->created_at)->diffInMinutes(\Carbon\Carbon::parse($finishedAt), false) : null,
+                $service->detail?->description,
+                auth()->user()->type === Role::TYPE_SUPER_ADMIN && !$service->branch_id ? $service->customer?->branches->pluck('name')->implode(', ') : '',
             ];
             foreach ($values as $column => $value) {
                 $sheet->setCellValueExplicit([$column + 1, $index + 2], (string) ($value ?? ''), DataType::TYPE_STRING);
             }
-            foreach (['B' => $service->created_at, 'C' => $service->booking_datetime, 'H' => $service->detail?->schedule_datetime] as $column => $date) {
+            foreach ([19, 20] as $column) {
+                if ($values[$column] !== null) $sheet->setCellValueExplicit([$column + 1, $index + 2], (float) $values[$column], DataType::TYPE_NUMERIC);
+            }
+            foreach (['B' => $service->created_at, 'C' => $service->booking_datetime, 'H' => $service->detail?->schedule_datetime, 'Q' => $service->detail?->start_datetime, 'R' => $finishedAt, 'S' => $acceptedAt] as $column => $date) {
                 if ($date) {
                     $cell = $column . ($index + 2);
                     $sheet->setCellValue($cell, ExcelDate::PHPToExcel(\Carbon\Carbon::parse($date)));
@@ -121,7 +155,8 @@ class ServiceController extends Controller
                 }
             }
         }
-        foreach (range('A', 'K') as $column) $sheet->getColumnDimension($column)->setWidth(22);
+        foreach (range('A', 'W') as $column) $sheet->getColumnDimension($column)->setWidth(22);
+        DB::table('service_export_audits')->insert(['user_id' => auth()->id(), 'report' => 'service', 'filters' => json_encode($params), 'created_at' => now(), 'updated_at' => now()]);
         return response()->streamDownload(function () use ($book) {
             try {
                 (new Xlsx($book))->save('php://output');
@@ -146,7 +181,7 @@ class ServiceController extends Controller
         $book = new Spreadsheet();
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('Aktivitas Service');
-        $sheet->fromArray([['Waktu Aktivitas', 'No. Booking', 'Pelanggan', 'Cabang Pelanggan Saat Ini', 'Mesin',
+        $sheet->fromArray([['Waktu Aktivitas', 'No. Booking', 'Pelanggan', 'Cabang WO Saat Ini', 'Mesin',
             'Teknisi Saat Ini', 'Status Tercatat', 'Petugas', 'Peran Saat Dicatat']]);
         $sheet->getStyle('A1:I1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
@@ -156,9 +191,7 @@ class ServiceController extends Controller
             Status::FINISHED => 'Finish', Status::REJECTED => 'Ditolak', Status::CANCELED => 'Cancel'];
         foreach ($logs as $index => $log) {
             $service = $log->service;
-            $branches = $service?->customer?->branches ?? collect();
-            if (array_key_exists('branches', $params)) $branches = $branches->whereIn('id', $params['branches']);
-            $values = ['', $service?->booking_code, $service?->customer?->name, $branches->pluck('name')->implode(', '),
+            $values = ['', $service?->booking_code, $service?->customer?->name, $service?->branch?->name ?? 'Belum diketahui',
                 $service?->machine?->masterMachine?->name ?? $service?->machine?->name,
                 $service?->technician?->name, $statusNames[(int) $log->service_status] ?? 'Tidak diketahui',
                 $log->user?->name, $log->actor_role];
@@ -172,6 +205,7 @@ class ServiceController extends Controller
             }
         }
         foreach (range('A', 'I') as $column) $sheet->getColumnDimension($column)->setWidth(25);
+        DB::table('service_export_audits')->insert(['user_id' => auth()->id(), 'report' => 'service_activity', 'filters' => json_encode($params), 'created_at' => now(), 'updated_at' => now()]);
         return response()->streamDownload(function () use ($book) {
             try {
                 (new Xlsx($book))->save('php://output');
@@ -206,7 +240,23 @@ class ServiceController extends Controller
 
     public function getDetail($service_id)
     {
+        $user = auth()->user();
+        abort_unless(in_array($user->type, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN, Role::TYPE_HEAD_TECH, Role::TYPE_TECH], true), 403);
         $service = $this->serviceUC->find($service_id, true);
+        abort_if(!$service, 404);
+        if ($user->type !== Role::TYPE_SUPER_ADMIN) {
+            $allowed = $user->branches->pluck('id')->all();
+            $pendingAllowed = $user->type === Role::TYPE_ADMIN && !$service->branch_id && $service->status === Status::PENDING
+                && $service->customer->branches->pluck('id')->intersect($allowed)->isNotEmpty();
+            abort_unless(in_array($service->branch_id, $allowed, true) || $pendingAllowed, 403);
+            if ($user->type === Role::TYPE_TECH) abort_unless($service->user_technician_id === $user->id, 403);
+        }
+        $service->branch_history = DB::table('service_branch_history as h')
+            ->leftJoin('branches as f', 'f.id', '=', 'h.from_branch_id')
+            ->join('branches as t', 't.id', '=', 'h.to_branch_id')
+            ->join('users as u', 'u.id', '=', 'h.user_id')
+            ->where('h.service_id', $service_id)->orderBy('h.id')
+            ->select('h.created_at', 'h.reason', 'f.name as from_branch', 't.name as to_branch', 'u.name as actor')->get();
 
         $response = [
             'service' => $service
@@ -217,6 +267,7 @@ class ServiceController extends Controller
 
     public function updateData(Request $request, $service_id)
     {
+        $this->authorizeService($service_id, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN, Role::TYPE_HEAD_TECH]);
         try
         {
             $this->validator->with($request->all())->passesOrFail(ValidatorInterface::RULE_UPDATE);
@@ -254,6 +305,10 @@ class ServiceController extends Controller
             return $this->success(trans('messages.success'), $response);
 
         }
+        catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e)
+        {
+            throw $e;
+        }
         catch (ValidatorException $e)
         {
             return $this->error(trans('messages.validation_error'), $e->getMessageBag(), 400);
@@ -266,11 +321,29 @@ class ServiceController extends Controller
 
     public function accept(Request $request, $service_id)
     {
+        $user = auth()->user();
+        abort_unless(in_array($user->type, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN], true), 403);
+        $data = $request->validate(['branch_id' => 'required|exists:branches,id']);
+        abort_unless(DB::table('branches')->where('id', $data['branch_id'])->where('is_active', true)->exists(), 422, 'Cabang tidak aktif.');
+        if ($user->type !== Role::TYPE_SUPER_ADMIN) {
+            abort_unless($user->branches->pluck('id')->contains($data['branch_id']), 403);
+        }
         try
         {
             $this->validator->with($request->all())->passesOrFail('accept_booking');
-
-            $service = $this->serviceUC->progressUpdate(Status::ACCEPTED, $service_id, auth()->user()->id);
+            $service = DB::transaction(function () use ($service_id, $data, $user) {
+                $target = \App\Entities\Service::with('customer.branches')->whereKey($service_id)->lockForUpdate()->firstOrFail();
+                abort_unless($target->status === Status::PENDING && !$target->branch_id, 422, 'Booking sudah diproses.');
+                if ($user->type !== Role::TYPE_SUPER_ADMIN) {
+                    abort_unless($target->customer->branches->pluck('id')->intersect($user->branches->pluck('id'))->isNotEmpty(), 403);
+                }
+                $target->branch_id = $data['branch_id'];
+                $target->save();
+                DB::table('service_branch_history')->insert(['service_id' => $target->id, 'from_branch_id' => null,
+                    'to_branch_id' => $data['branch_id'], 'user_id' => $user->id, 'reason' => 'Penerimaan booking',
+                    'created_at' => now(), 'updated_at' => now()]);
+                return $this->serviceUC->progressUpdate(Status::ACCEPTED, $service_id, $user->id);
+            });
 
             if (empty($service)) {
                 return $this->error(trans('messages.validation_error'), 'Service not found', 404);
@@ -282,6 +355,10 @@ class ServiceController extends Controller
                 'service' => $service
             ];
             return $this->success(trans('messages.success'), $response);
+        }
+        catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e)
+        {
+            throw $e;
         }
         catch (ValidatorException $e)
         {
@@ -295,6 +372,7 @@ class ServiceController extends Controller
 
     public function reject(Request $request, $service_id)
     {
+        $this->authorizeService($service_id, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN]);
         try
         {
             $this->validator->with($request->all())->passesOrFail('reject_booking');
@@ -329,11 +407,11 @@ class ServiceController extends Controller
             if (!$existing) return $this->error('Service tidak ditemukan', [], 404);
             $technician = \App\Entities\User::with('branches')->where('type', Role::TYPE_TECH)
                 ->where('is_active', true)->find($request->input('user_technician_id'));
-            $customerBranches = $existing->customer?->branches()->where('branches.is_active', true)->pluck('branches.id')->all() ?? [];
             $technicianBranches = $technician?->branches->where('is_active', true)->pluck('id')->all() ?? [];
-            $sharedBranches = array_intersect($customerBranches, $technicianBranches);
-            if ($user->type !== Role::TYPE_SUPER_ADMIN) $sharedBranches = array_intersect($sharedBranches, $user->branches->pluck('id')->all());
-            if (!$technician || !$sharedBranches) return $this->error('Teknisi dan service harus berada di cabang yang dapat diakses', [], 403);
+            if (!$existing->branch_id || !$technician || !in_array($existing->branch_id, $technicianBranches, true)
+                || ($user->type !== Role::TYPE_SUPER_ADMIN && !$user->branches->pluck('id')->contains($existing->branch_id))) {
+                return $this->error('Teknisi dan service harus berada di cabang yang dapat diakses', [], 403);
+            }
 
             $previousTechnician = $existing->user_technician_id;
             $service = $this->serviceUC->progressUpdate(Status::ONGOING, $service_id, auth()->user()->id, $request->all());

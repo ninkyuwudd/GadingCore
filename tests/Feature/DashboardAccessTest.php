@@ -30,8 +30,8 @@ class DashboardAccessTest extends TestCase
         $customerA = $this->makeUser('CUSTOMER', [$branchA]);
         $customerB = $this->makeUser('CUSTOMER', [$branchB]);
         $customerA->branches()->attach($branchB);
-        $this->makeBooking($customerA, 'test-a', '2035-04-01 10:00:00', 100);
-        $this->makeBooking($customerB, 'test-b', '2035-04-02 18:00:00', 600);
+        $this->makeBooking($customerA, 'test-a', '2035-04-01 10:00:00', 100, $branchA);
+        $this->makeBooking($customerB, 'test-b', '2035-04-02 18:00:00', 600, $branchB);
         DB::table('services')->where('booking_code', 'test-a')->update(['user_technician_id' => $technician->id]);
 
         $query = '?date_from=2035-04-01&date_to=2035-04-02';
@@ -50,7 +50,7 @@ class DashboardAccessTest extends TestCase
         $this->getJson('/api/v1/admin/dashboard' . $query, $this->headers($customerA))->assertStatus(403);
 
         $this->getJson('/api/v1/admin/dashboard' . $query . '&branch_id=' . $branchB, $this->headers($ho))
-            ->assertOk()->assertJsonCount(2, 'data_body.booking_services');
+            ->assertOk()->assertJsonCount(1, 'data_body.booking_services');
         $this->getJson('/api/v1/admin/dashboard?date_from=2035-04-02&date_to=2035-04-02', $this->headers($ho))
             ->assertOk()->assertJsonCount(1, 'data_body.booking_services')
             ->assertJsonPath('data_body.booking_services.0.booking_code', 'test-b');
@@ -74,13 +74,14 @@ class DashboardAccessTest extends TestCase
         return $user;
     }
 
-    private function makeBooking(User $customer, string $code, string $date, int $status): void
+    private function makeBooking(User $customer, string $code, string $date, int $status, string $branch): void
     {
         $machine = (string) Str::uuid();
         DB::table('machines')->insert(['id' => $machine, 'name' => 'Test machine', 'type' => 'Printer', 'user_id' => $customer->id]);
         DB::table('services')->insert([
             'id' => (string) Str::uuid(), 'booking_code' => $code, 'status' => $status,
             'user_customer_id' => $customer->id, 'machine_id' => $machine,
+            'branch_id' => $branch,
             'created_at' => $date, 'updated_at' => $date,
         ]);
     }

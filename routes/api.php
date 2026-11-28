@@ -14,6 +14,7 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\MasterMachineController;
 use App\Http\Controllers\InboxController;
+use App\Http\Controllers\RegionController;
 
 /*
 |--------------------------------------------------------------------------
@@ -27,6 +28,8 @@ use App\Http\Controllers\InboxController;
 */
 
 // Public access
+Route::get('region/{level}', [RegionController::class, 'index']);
+Route::get('region/{level}/{code}', [RegionController::class, 'show']);
 // GET /v1/branch/by-city
 Route::get('branch/by-city', [BranchController::class, 'getByCity']);
 Route::prefix('master')->group(function () {
@@ -110,6 +113,8 @@ Route::middleware('jwt.auth')->group(function () {
 
     Route::prefix('admin')->group(function() {
         Route::get('dashboard', [Admin\ServiceController::class, 'analytics']);
+        Route::get('performance', [Admin\PerformanceReportController::class, 'index']);
+        Route::get('performance/export', [Admin\PerformanceReportController::class, 'export']);
         Route::prefix('role')->group(function() {
             // GET /v1/admin/role
             Route::get('', [RoleController::class, 'index']);
@@ -192,6 +197,7 @@ Route::middleware('jwt.auth')->group(function () {
             Route::put('{service_id}/data', [Admin\ServiceController::class, 'updateData']);
             // PUT /v1/admin/service/{service_id}/accept
             Route::put('{service_id}/accepted', [Admin\ServiceController::class, 'accept']);
+            Route::put('{service_id}/branch', [Admin\ServiceBranchController::class, 'transfer']);
             // PUT /v1/admin/service/{service_id}/reject
             Route::put('{service_id}/reject', [Admin\ServiceController::class, 'reject']);
             // PUT /v1/admin/service/{service_id}/assign
@@ -208,6 +214,9 @@ Route::middleware('jwt.auth')->group(function () {
 
         Route::prefix('customer')->group(function () {
             Route::get('', [Admin\CustomerController::class, 'index']);
+            Route::get('export-master', [Admin\CustomerReportController::class, 'exportMaster']);
+            Route::get('{id}/overview', [Admin\CustomerReportController::class, 'overview']);
+            Route::get('{id}/export-profile', [Admin\CustomerReportController::class, 'export']);
             Route::get('{id}', [Admin\CustomerController::class, 'find']);
             Route::post('', [Admin\CustomerController::class, 'create']);
             Route::put('{id}', [Admin\CustomerController::class, 'update']);

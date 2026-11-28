@@ -31,7 +31,7 @@ class TechnicianLocationController extends Controller
             ->whereIn('status', [Status::ONGOING, Status::ONGOING2, Status::PROCESSING, Status::VALIDATING])
             ->whereHas('latestGeoLocationLog', fn ($q) => $q->whereColumn('location_tracking_logs.user_id', 'services.user_technician_id'));
         if ($branchIds !== null) {
-            $query->whereHas('customer.branches', fn ($q) => $q->whereIn('branches.id', $branchIds));
+            $query->whereIn('branch_id', $branchIds);
         }
         if ($user->type === Role::TYPE_TECH) $query->where('user_technician_id', $user->id);
 

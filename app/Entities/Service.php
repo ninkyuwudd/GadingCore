@@ -31,6 +31,7 @@ class Service extends Model implements Transformable
         'id',
         'booking_code',
         'machine_id',
+        'branch_id',
         'booking_datetime',
         'user_customer_id',
         'status',
@@ -85,6 +86,11 @@ class Service extends Model implements Transformable
     public function machine()
     {
         return $this->belongsTo(Machine::class, 'machine_id', 'id');
+    }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class, 'branch_id');
     }
 
     public function reviews()

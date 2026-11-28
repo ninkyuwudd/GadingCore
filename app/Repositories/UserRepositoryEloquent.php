@@ -83,7 +83,7 @@ class UserRepositoryEloquent extends BaseRepository implements UserRepository
             });
         }
 
-        if (!empty($request['branch_ids'])) {
+        if (array_key_exists('branch_ids', $request)) {
             $model = $model->whereHas('branches', function($query) use ($request) {
                 $query->whereIn('branches.id', $request['branch_ids']);
             });

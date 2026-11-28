@@ -189,6 +189,7 @@ class ServiceExportTest extends TestCase
         $machine = (string) Str::uuid();
         DB::table('machines')->insert(['id' => $machine, 'name' => 'Mesin uji', 'type' => 'Printer', 'user_id' => $customer->id]);
         DB::table('services')->insert(['id' => (string) Str::uuid(), 'booking_code' => $code, 'status' => $status,
+            'branch_id' => $customer->branches()->first()?->id,
             'user_customer_id' => $customer->id, 'user_technician_id' => $technician?->id, 'machine_id' => $machine,
             'booking_datetime' => $date, 'created_at' => $date, 'updated_at' => $date]);
     }

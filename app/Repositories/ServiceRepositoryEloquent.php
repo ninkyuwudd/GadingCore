@@ -66,7 +66,7 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
 
     public function getForExport(array $data): Collection
     {
-        return $this->buildListQuery($data)->with(['customer' => function ($query) {
+        return $this->buildListQuery($data)->with(['logs', 'customer' => function ($query) {
             $query->with(['branches', 'customer']);
         }])->get();
     }
@@ -76,7 +76,7 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
         $serviceIds = $this->buildListQuery($data)->select('services.id')->reorder();
         $logs = \App\Entities\ServiceLog::query()
             ->whereIn('service_id', $serviceIds)
-            ->with(['user', 'service.customer.branches', 'service.machine.masterMachine', 'service.technician'])
+            ->with(['user', 'service.branch', 'service.customer.branches', 'service.machine.masterMachine', 'service.technician'])
             ->orderBy('timestamp')->orderBy('id');
         if (!empty($data['activity_from'])) $logs->where('timestamp', '>=', $data['activity_from'] . ' 00:00:00');
         if (!empty($data['activity_to'])) $logs->where('timestamp', '<', \Carbon\Carbon::parse($data['activity_to'])->addDay()->startOfDay());
@@ -85,7 +85,7 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
 
     private function buildListQuery(array $data)
     {
-        $model = $this->model->with(['machine', 'customer' => function ($query) {
+        $model = $this->model->with(['branch', 'machine', 'customer' => function ($query) {
             $query->select(
                     'users.id',
                     'users.name',
@@ -125,6 +125,10 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
             $model = $model->where('user_customer_id', $data['user_customer_id']);
         }
 
+        if (!empty($data['machine_id'])) {
+            $model->where('services.machine_id', $data['machine_id']);
+        }
+
         if (!empty($data['user_technician_id'])) {
             $model = $model->where('user_technician_id', $data['user_technician_id']);
         }
@@ -135,6 +139,8 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
             $to_booking_datetime = $data['to_booking_date'] . ' 23:59:59';
             $model = $model->whereBetween('booking_datetime', [  $from_booking_datetime , $to_booking_datetime ]);
         }
+        if (!empty($data['from_created_date'])) $model->where('services.created_at', '>=', $data['from_created_date'] . ' 00:00:00');
+        if (!empty($data['to_created_date'])) $model->where('services.created_at', '<', \Carbon\Carbon::parse($data['to_created_date'])->addDay()->startOfDay());
 
         // filtering with customer name
         if (!empty($data['customer_name'])) {
@@ -150,6 +156,11 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
             });
         }
 
+        if (!empty($data['service_type'])) {
+            $model->where('service_type', $data['service_type']);
+        }
+        if (!empty($data['branch_unknown'])) $model->whereNull('services.branch_id');
+
         $model = $model->whereNotIn('status', $data['status_filtered'] ?? []);
         if (isset($data['status']) && Status::getKey($data['status'])) {
             $statuses = array_keys(Status::$labels, $data['status'], true);
@@ -157,10 +168,16 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
         }
 
         if (array_key_exists('branches', $data)) {
-            $model = $model->whereHas('customer', function ($query) use ($data) {
-                $query->whereHas('branches', function($query) use ($data) {
-                    $query->whereIn('branches.id', $data['branches']);
-                });
+            $model = $model->where(function ($query) use ($data) {
+                $query->whereIn('services.branch_id', $data['branches']);
+                // Pending requests have not yet been assigned; route them to
+                // admins linked to the customer without inventing a WO branch.
+                if (!empty($data['include_unassigned_pending'])) {
+                    $query->orWhere(function ($q) use ($data) {
+                        $q->whereNull('services.branch_id')->where('services.status', Status::PENDING)
+                          ->whereHas('customer.branches', fn ($b) => $b->whereIn('branches.id', $data['branches']));
+                    });
+                }
             });
         }
 
@@ -169,7 +186,7 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
 
     public function getDetail(string $id): ?Service
     {
-        $service = $this->model->with(['detail', 'list', 'reviews', 'customer' => function ($query) {
+        $service = $this->model->with(['branch', 'detail', 'list', 'reviews', 'customer' => function ($query) {
             $query->select(['users.id', 'users.name', 'users.email', 'users.mobile_number',
                     'up.address_province_id', 'up.address_city_id', 'up.address_district_id', 'up.address_village_id',
                     'up.address_detail', 'up.address_village', 'up.address_district', 'up.address_city',
@@ -772,7 +789,8 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
 
     public function generateBookingCode()
     {
-        $lastService = $this->model->select('booking_code')->orderBy('created_at', 'desc')->first();
+        // Demo bookings use a distinct prefix and must not affect real numbering.
+        $lastService = $this->model->select('booking_code')->where('booking_code', 'not like', 'DEMO%')->orderBy('created_at', 'desc')->first();
         $lastBookingCode = isset($lastService->booking_code) ? $lastService->booking_code : '00000000';
         $lastBookingCode = substr($lastBookingCode, 4);
 
@@ -788,18 +806,6 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
      * @return Collection
      */
     public function getForAnalytics(array $params): Collection {
-        // A customer can belong to several branches. Select one matching branch
-        // per customer so a booking is not counted multiple times.
-        $customerBranches = DB::table('users_branches')
-            ->select('user_id', DB::raw('MIN(branch_id) as branch_id'));
-        if (array_key_exists('allowed_branch_ids', $params)) {
-            $customerBranches->whereIn('branch_id', $params['allowed_branch_ids']);
-        }
-        if (!empty($params['branch_id'])) {
-            $customerBranches->where('branch_id', $params['branch_id']);
-        }
-        $customerBranches->groupBy('user_id');
-
         $acceptedLogs = DB::table('service_logs')
             ->select('service_id', DB::raw('MIN(timestamp) as timestamp'))
             ->where('service_status', Status::ACCEPTED)
@@ -814,7 +820,7 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
                     'user_technician_id',
                     'user_customer_id',
                     'users.name as user_customer_name',
-                    'ub.branch_id',
+                    'services.branch_id',
                     'machine_id',
                     'machines.type as machine_type',
                     'machines.name as machine_name',
@@ -837,12 +843,10 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
             ->leftJoinSub($acceptedLogs, 'sl', 'services.id', '=', 'sl.service_id')
             ->join('machines', 'services.machine_id', '=', 'machines.id', 'left')
             ->join('mst_machines', 'machines.master_machine_id', '=', 'mst_machines.id', 'left')
-            ->join('users', 'services.user_customer_id', '=', 'users.id', 'left')
-            ->leftJoinSub($customerBranches, 'ub', 'users.id', '=', 'ub.user_id');
+            ->join('users', 'services.user_customer_id', '=', 'users.id', 'left');
 
-        if (array_key_exists('allowed_branch_ids', $params) || !empty($params['branch_id'])) {
-            $model->whereNotNull('ub.branch_id');
-        }
+        if (array_key_exists('allowed_branch_ids', $params)) $model->whereIn('services.branch_id', $params['allowed_branch_ids']);
+        if (!empty($params['branch_id'])) $model->where('services.branch_id', $params['branch_id']);
 
         if (!empty($params['technician_id'])) {
             $model = $model->where('user_technician_id', $params['technician_id']);

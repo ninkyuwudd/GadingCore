@@ -1,5 +1,8 @@
 <?php
 
+// Keep PHP startup warnings out of API responses; Laravel handles application errors.
+ini_set('display_errors', '0');
+
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 
