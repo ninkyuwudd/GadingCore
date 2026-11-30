@@ -56,16 +56,20 @@ class MasterMachineController extends Controller
         }
 
         $validation = Validator::make($request->all(), [
-            'file' => 'required|file|mimes:xlsx|max:5120',
+            'file' => 'required|file|mimes:xls,xlsx|max:5120',
             'use_code_as_barcode' => 'required|boolean',
             'commit' => 'required|boolean',
+            'subgroups' => 'nullable|array|max:100',
+            'subgroups.*' => 'required|string|max:255|distinct',
         ]);
         if ($validation->fails()) {
             return $this->error('File atau pilihan impor tidak valid', $validation->errors(), 422);
         }
 
         try {
-            $result = $importer->run($request->file('file')->getRealPath(), $request->boolean('use_code_as_barcode'), $request->boolean('commit'));
+            // Large local workbooks can take longer than a normal request.
+            @set_time_limit(300);
+            $result = $importer->run($request->file('file')->getRealPath(), $request->boolean('use_code_as_barcode'), $request->boolean('commit'), $request->input('subgroups', []));
             return $this->success('Pemeriksaan impor selesai', $result);
         } catch (\InvalidArgumentException $e) {
             return $this->error($e->getMessage(), [], 422);

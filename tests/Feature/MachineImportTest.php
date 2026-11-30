@@ -9,12 +9,42 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class MachineImportTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_legacy_xls_title_row_and_subgroup_filter(): void
+    {
+        $admin = $this->user('SUPER_ADMIN');
+        $code = 'XLS-'.Str::random(8);
+        $book = new Spreadsheet();
+        $book->getActiveSheet()->fromArray([
+            ['REKAP MUTASI STOK'],
+            ['NO.', 'KodeBrg', 'NamaBrg', 'NamaKategori', 'NamaSubGrup', 'variant'],
+            [null, $code, 'Mesin contoh', 'MESIN UV', 'MESIN', 'VAR1'],
+            [null, 'SP-'.Str::random(8), 'Suku cadang', 'SPAREPART', 'SPAREPART', 'VAR2'],
+        ]);
+        $path = tempnam(sys_get_temp_dir(), 'xls-import');
+        (new Xls($book))->save($path);
+        $book->disconnectWorksheets();
+        try {
+            $file = fn () => new UploadedFile($path, 'barang.xls', 'application/vnd.ms-excel', null, true);
+            $headers = ['Authorization' => 'Bearer '.JWTAuth::fromUser($admin)];
+            $body = ['file' => $file(), 'use_code_as_barcode' => 1, 'commit' => 0, 'subgroups' => ['MESIN']];
+            $this->postJson('/api/v1/admin/master-machine/import', $body, $headers)->assertOk()
+                ->assertJsonPath('data_body.header_row', 2)->assertJsonPath('data_body.total', 1)
+                ->assertJsonPath('data_body.skipped', 1)->assertJsonPath('data_body.available_groups.MESIN', 1)
+                ->assertJsonPath('data_body.rows.0.row', 3)->assertJsonPath('data_body.valid', 1);
+            $this->assertDatabaseMissing('mst_machines', ['code' => $code]);
+            $body['file'] = $file(); $body['commit'] = 1;
+            $this->postJson('/api/v1/admin/master-machine/import', $body, $headers)->assertOk()->assertJsonPath('data_body.imported', 1);
+            $this->assertDatabaseHas('mst_machines', ['code' => $code, 'barcode_code' => $code]);
+        } finally { @unlink($path); }
+    }
 
     public function test_preview_import_duplicate_and_authorization(): void
     {
