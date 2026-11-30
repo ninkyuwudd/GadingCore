@@ -6,6 +6,7 @@ use App\Constants\Role;
 use App\Constants\Status;
 use App\Entities\Service;
 use App\Entities\Branch;
+use App\Entities\Machine;
 use App\Http\Controllers\Controller;
 use App\Traits\ResponseAPI;
 use Carbon\Carbon;
@@ -31,7 +32,8 @@ class PerformanceReportController extends Controller
             'status' => 'nullable|in:pending,accepted,on_going,on_process,waiting_approval,finish,rejected,cancel',
         ]);
         $from = Carbon::parse($input['date_from'])->startOfDay();
-        $cutoff = Carbon::parse($input['date_to'])->endOfDay()->min(now());
+        $periodEnd = Carbon::parse($input['date_to'])->endOfDay();
+        $cutoff = $periodEnd->copy()->min(now());
         $query = Service::query()->with(['branch:id,name', 'technician:id,name', 'customer:id,name', 'machine:id,name,serial_number', 'detail', 'latestGeoLocationLog',
             'logs' => fn ($q) => $q->whereNotNull('timestamp')->where('timestamp', '<=', $cutoff)->orderBy('timestamp')->orderBy('id')])
             ->where('services.created_at', '<=', $cutoff);
@@ -41,9 +43,30 @@ class PerformanceReportController extends Controller
         if (!empty($input['status'])) $query->whereIn('status', array_keys(Status::$labels, $input['status'], true));
 
         $services = $query->get();
+        // Previous repairs are looked up independently of current branch/technician filters.
+        $finishedHistory = DB::table('service_logs as history_logs')
+            ->join('services as history_services', 'history_services.id', '=', 'history_logs.service_id')
+            ->whereIn('history_services.machine_id', $services->pluck('machine_id')->filter()->unique()->values()->all())
+            ->where('history_logs.service_status', Status::FINISHED)
+            ->whereNotNull('history_logs.timestamp')
+            ->whereColumn('history_logs.timestamp', '>=', 'history_services.created_at')
+            ->where('history_logs.timestamp', '<=', $cutoff)
+            ->selectRaw('history_services.id, history_services.machine_id, MIN(history_logs.timestamp) as timestamp')
+            ->groupBy('history_services.id', 'history_services.machine_id')
+            ->orderBy('timestamp')
+            ->get()
+            ->groupBy('machine_id');
         $openStatuses = [Status::PENDING, Status::ACCEPTED, Status::ONGOING, Status::ONGOING2, Status::PROCESSING, Status::VALIDATING];
         $cohort = $services->filter(fn ($s) => $s->created_at && $s->created_at->gte($from));
-        $branchData = []; $technicianData = []; $visits = []; $unknown = 0; $backlog = 0;
+        $branchData = []; $technicianData = []; $technicianOrders = []; $visits = []; $machineData = []; $unknown = 0; $backlog = 0;
+        // An unfiltered HO report includes owned units even when they have no orders.
+        if (empty($input['branch_ids']) && empty($input['technician_id']) && empty($input['service_type']) && empty($input['status'])) {
+            foreach (Machine::with('user:id,name')->get() as $machine) {
+                $machineData[$machine->id] = ['id' => $machine->id, 'name' => $machine->name, 'serial' => $machine->serial_number,
+                    'customer' => $machine->user?->name, 'service_count' => 0, 'last_service_at' => null, 'problem' => null,
+                    'action' => null, 'repeat_candidates' => 0, 'history' => []];
+            }
+        }
         $branchQuery = Branch::query()->orderBy('name');
         if (!empty($input['branch_ids'])) $branchQuery->whereIn('id', $input['branch_ids']);
         foreach ($branchQuery->get(['id', 'name']) as $branch) {
@@ -51,7 +74,7 @@ class PerformanceReportController extends Controller
         }
         $statusCounts = ['pending' => 0, 'processing' => 0, 'finished' => 0, 'cancelled' => 0, 'unknown' => 0];
         $completed = 0; $seconds = []; $responseSeconds = [];
-        foreach ($services as $service) {
+        foreach ($services->sortBy('created_at') as $service) {
             $latest = $service->logs->last();
             $statusAtCutoff = $latest ? (int) $latest->service_status : null;
             if ($statusAtCutoff !== null && !in_array($statusAtCutoff, array_merge($openStatuses, [Status::FINISHED, Status::REJECTED, Status::CANCELED]), true)) $statusAtCutoff = null;
@@ -82,7 +105,16 @@ class PerformanceReportController extends Controller
                 if ($isCohort) $technicianData[$id]['assigned_in_cohort']++;
                 if ($isOpen) $technicianData[$id]['active_at_cutoff']++;
                 $firstFinish = $service->logs->first(fn ($log) => (int) $log->service_status === Status::FINISHED);
-                if ($firstFinish && Carbon::parse($firstFinish->timestamp)->betweenIncluded($from, $cutoff)) {
+                $finishedInPeriod = $firstFinish && Carbon::parse($firstFinish->timestamp)->betweenIncluded($from, $cutoff);
+                if ($isCohort || $isOpen || $finishedInPeriod) $technicianOrders[] = [
+                    'id' => $service->id, 'booking_code' => $service->booking_code, 'technician_id' => $id,
+                    'technician' => $service->technician?->name, 'branch' => $service->branch?->name,
+                    'customer' => $service->customer?->name, 'created_at' => $service->created_at?->format('Y-m-d H:i:s'),
+                    'status' => $statusAtCutoff === null ? 'Tidak diketahui' : (Status::$labels[$statusAtCutoff] ?? 'Tidak diketahui'),
+                    'is_pending' => $isOpen, 'finish' => $service->detail?->finish_datetime && Carbon::parse($service->detail->finish_datetime)->lte($cutoff) ? $service->detail->finish_datetime : null,
+                    'resolution_hours' => $firstFinish && $service->created_at && Carbon::parse($firstFinish->timestamp)->gte($service->created_at) ? round($service->created_at->diffInSeconds(Carbon::parse($firstFinish->timestamp)) / 3600, 1) : null,
+                ];
+                if ($finishedInPeriod) {
                     $technicianData[$id]['completed_in_period']++;
                     if ($service->created_at && Carbon::parse($firstFinish->timestamp)->gte($service->created_at)) {
                         $technicianData[$id]['duration_seconds'] += $service->created_at->diffInSeconds(Carbon::parse($firstFinish->timestamp));
@@ -90,14 +122,40 @@ class PerformanceReportController extends Controller
                     }
                 }
             }
+            if ($service->machine_id && $service->machine) {
+                $machineId = $service->machine_id;
+                if (!isset($machineData[$machineId])) $machineData[$machineId] = ['id' => $machineId, 'name' => $service->machine->name,
+                    'serial' => $service->machine->serial_number, 'customer' => $service->customer?->name, 'service_count' => 0,
+                    'last_service_at' => null, 'problem' => null, 'action' => null, 'repeat_candidates' => 0, 'history' => []];
+                if ($isCohort) {
+                    $machineData[$machineId]['service_count']++;
+                    $machineData[$machineId]['last_service_at'] = $service->created_at?->format('Y-m-d H:i:s');
+                    $machineData[$machineId]['problem'] = $service->detail?->problem;
+                    $machineData[$machineId]['action'] = $service->detail?->description;
+                    $previousFinished = ($finishedHistory[$machineId] ?? collect())->last(fn ($finish) => $finish->id !== $service->id && Carbon::parse($finish->timestamp)->lt($service->created_at));
+                    $isRepeat = $previousFinished && $statusAtCutoff !== null && !in_array($statusAtCutoff, [Status::REJECTED, Status::CANCELED], true)
+                        && $service->created_at->diffInSeconds(Carbon::parse($previousFinished->timestamp)) <= 30 * 86400;
+                    if ($isRepeat) {
+                        $machineData[$machineId]['repeat_candidates']++;
+                    }
+                    $machineData[$machineId]['history'][] = ['id' => $service->id, 'booking_code' => $service->booking_code,
+                        'created_at' => $service->created_at?->format('Y-m-d H:i:s'), 'branch' => $service->branch?->name,
+                        'technician' => $service->technician?->name, 'problem' => $service->detail?->problem,
+                        'action' => $service->detail?->description, 'status' => $statusAtCutoff === null ? 'Tidak diketahui' : (Status::$labels[$statusAtCutoff] ?? 'Tidak diketahui'),
+                        'repeat_candidate' => (bool) $isRepeat];
+                }
+            }
             $arrival = $service->detail?->tech_arrive_datetime;
+            if ($arrival && Carbon::parse($arrival)->gt($cutoff)) $arrival = null;
+            $schedule = $service->detail?->schedule_datetime;
             $location = $service->latestGeoLocationLog;
             if ($location && (!$location->recorded_at || Carbon::parse($location->recorded_at)->gt($cutoff))) $location = null;
-            if ($arrival && Carbon::parse($arrival)->betweenIncluded($from, $cutoff)) $visits[] = [
+            if (($schedule && Carbon::parse($schedule)->betweenIncluded($from, $periodEnd)) || ($arrival && Carbon::parse($arrival)->betweenIncluded($from, $cutoff))) $visits[] = [
                 'id' => $service->id, 'booking_code' => $service->booking_code, 'branch' => $service->branch?->name ?? 'Belum diketahui',
                 'technician' => $service->technician?->name, 'customer' => $service->customer?->name,
-                'schedule' => $service->detail?->schedule_datetime, 'arrival' => $arrival,
-                'repair_finished' => $service->detail?->finish_datetime, 'status' => Status::$labels[$service->status] ?? 'undefined',
+                'schedule' => $schedule, 'arrival' => $arrival,
+                'visit_status' => $arrival ? 'Sudah tiba' : (in_array($statusAtCutoff, [Status::REJECTED, Status::CANCELED], true) ? 'Batal / ditolak' : 'Belum ada check-in'),
+                'repair_finished' => $service->detail?->finish_datetime && Carbon::parse($service->detail->finish_datetime)->lte($cutoff) ? $service->detail->finish_datetime : null, 'status' => Status::$labels[$service->status] ?? 'undefined',
                 'latitude' => $location?->geo_latitude, 'longitude' => $location?->geo_longitude, 'location_recorded_at' => $location?->recorded_at,
             ];
         }
@@ -108,7 +166,11 @@ class PerformanceReportController extends Controller
             unset($technician['duration_seconds'], $technician['duration_count']);
         }
         unset($technician);
-        usort($visits, fn ($a, $b) => strcmp($b['arrival'], $a['arrival']));
+        usort($visits, fn ($a, $b) => strcmp($b['arrival'] ?? $b['schedule'] ?? '', $a['arrival'] ?? $a['schedule'] ?? ''));
+        foreach ($machineData as &$machine) {
+            $machine['history'] = array_reverse($machine['history']);
+        }
+        unset($machine);
         return [
             'filters' => $input, 'cutoff' => $cutoff->format('Y-m-d H:i:s'),
             'status_counts' => $statusCounts,
@@ -120,6 +182,7 @@ class PerformanceReportController extends Controller
                 'customers' => $cohort->pluck('user_customer_id')->filter()->unique()->count(),
                 'sla' => null],
             'branches' => array_values($branchData), 'technicians' => array_values($technicianData),
+            'technician_orders' => $technicianOrders, 'machines' => array_values($machineData),
             'visits' => $visits, 'visit_count' => count($visits),
         ];
     }
@@ -136,8 +199,15 @@ class PerformanceReportController extends Controller
         $sheets = [
             'Cabang' => [['Cabang', 'Order Masuk', 'Selesai dari Order Masuk', 'Completion Rate (%)', 'Backlog', 'Status Tidak Diketahui'], array_map(fn ($r) => [$r['name'], $r['incoming'], $r['completed'], $r['completion_rate'], $r['backlog'], $r['unknown']], $data['branches'])],
             'Teknisi' => [['Teknisi Saat Ini', 'Order Masuk Ditugaskan Saat Ini', 'Selesai Dalam Periode', 'Aktif Pada Cutoff', 'Rata-rata Order ke Selesai (jam)'], array_map(fn ($r) => [$r['name'], $r['assigned_in_cohort'], $r['completed_in_period'], $r['active_at_cutoff'], $r['avg_resolution_hours']], $data['technicians'])],
-            'Kunjungan' => [['No. Booking', 'Cabang Saat Ini', 'Teknisi Saat Ini', 'Pelanggan', 'Jadwal', 'Tiba', 'Selesai Perbaikan', 'Status Saat Ini', 'Latitude', 'Longitude', 'Waktu Lokasi'], array_map(fn ($r) => [$r['booking_code'], $r['branch'], $r['technician'], $r['customer'], $r['schedule'], $r['arrival'], $r['repair_finished'], $r['status'], $r['latitude'], $r['longitude'], $r['location_recorded_at']], $data['visits'])],
+            'Kunjungan' => [['No. Booking', 'Cabang Saat Ini', 'Teknisi Saat Ini', 'Pelanggan', 'Jadwal', 'Tiba', 'Status Kunjungan', 'Selesai Perbaikan', 'Status Saat Ini', 'Latitude', 'Longitude', 'Waktu Lokasi'], array_map(fn ($r) => [$r['booking_code'], $r['branch'], $r['technician'], $r['customer'], $r['schedule'], $r['arrival'], $r['visit_status'], $r['repair_finished'], $r['status'], $r['latitude'], $r['longitude'], $r['location_recorded_at']], $data['visits'])],
+            'Detail Teknisi' => [['Booking', 'Teknisi Saat Ini', 'Cabang Saat Ini', 'Pelanggan', 'Dibuat', 'Status Saat Cutoff', 'Selesai Perbaikan', 'Order ke Selesai (jam)'], array_map(fn ($r) => [$r['booking_code'], $r['technician'], $r['branch'], $r['customer'], $r['created_at'], $r['status'], $r['finish'], $r['resolution_hours']], $data['technician_orders'])],
+            'Riwayat Mesin' => [['Mesin', 'Nomor Seri', 'Pelanggan', 'Jumlah Order Periode', 'Order Terakhir Periode', 'Keluhan Terakhir', 'Deskripsi Service', 'Kandidat Ulang 30 Hari'], array_map(fn ($r) => [$r['name'], $r['serial'], $r['customer'], $r['service_count'], $r['last_service_at'], $r['problem'], $r['action'], $r['repeat_candidates']], $data['machines'])],
         ];
+        $machineHistoryRows = [];
+        foreach ($data['machines'] as $machine) foreach ($machine['history'] as $entry) {
+            $machineHistoryRows[] = [$machine['name'], $machine['serial'], $machine['customer'], $entry['booking_code'], $entry['created_at'], $entry['branch'], $entry['technician'], $entry['problem'], $entry['action'], $entry['status'], $entry['repeat_candidate'] ? 'Ya' : 'Tidak'];
+        }
+        $sheets['Detail Mesin'] = [['Mesin', 'Nomor Seri', 'Pelanggan', 'Booking', 'Dibuat', 'Cabang Saat Ini', 'Teknisi Saat Ini', 'Keluhan', 'Deskripsi Service', 'Status Saat Cutoff', 'Kandidat Ulang 30 Hari'], $machineHistoryRows];
         $sheets['Keterangan'] = [['Indikator', 'Nilai atau definisi'], [
             ['Periode order dibuat', $data['filters']['date_from'] . ' s.d. ' . $data['filters']['date_to']],
             ['Cutoff', $data['cutoff']], ['Order masuk', $data['summary']['incoming']],
@@ -148,6 +218,8 @@ class PerformanceReportController extends Controller
             ['Definisi backlog', 'Order sebelum cutoff yang status terakhirnya pada cutoff masih terbuka. Riwayat kosong tidak dihitung.'],
             ['Definisi completion', 'Order masuk periode dengan status selesai setelah persetujuan pelanggan pada cutoff.'],
             ['Cabang dan teknisi', 'Menggunakan cabang dan teknisi saat ini; data historis penugasan belum lengkap.'],
+            ['Kunjungan', 'Jadwal atau waktu tiba dalam periode; belum ada check-in bukan kepastian tidak dikunjungi.'],
+            ['Mesin', 'Order dihitung menurut tanggal dibuat. Kandidat service ulang dalam 30 hari bukan klaim garansi.'],
             ['SLA', 'Belum dikonfigurasi.'], ['Filter', json_encode($data['filters'], JSON_UNESCAPED_UNICODE)],
         ]];
         foreach ($sheets as $name => [$headers, $rows]) {

@@ -533,11 +533,20 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
 
         $this->model->getConnection()->beginTransaction();
         try {
+            $previousTechnicianId = $service->user_technician_id;
             $service->user_head_technician_id = $user_id;
             $service->user_technician_id = $data['user_technician_id'];
             $service->assigned_by = $user_id;
             $service->status = $status;
             $service->save();
+
+            if ($previousTechnicianId !== $data['user_technician_id']) {
+                DB::table('service_assignment_audits')->insert([
+                    'service_id' => $service_id, 'user_id' => $user_id,
+                    'previous_technician_id' => $previousTechnicianId, 'technician_id' => $data['user_technician_id'],
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
 
             $service->logs()->create([
                 'id' => Str::uuid(),

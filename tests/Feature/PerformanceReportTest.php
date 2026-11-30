@@ -77,7 +77,7 @@ class PerformanceReportTest extends TestCase
         file_put_contents($path, $bytes);
         try {
             $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
-            $this->assertSame(['Cabang', 'Teknisi', 'Kunjungan', 'Keterangan'], $book->getSheetNames());
+            $this->assertSame(['Cabang', 'Teknisi', 'Kunjungan', 'Detail Teknisi', 'Riwayat Mesin', 'Detail Mesin', 'Keterangan'], $book->getSheetNames());
             $this->assertSame('A', $book->getSheetByName('Cabang')->getCell('A2')->getValue());
             $this->assertSame(1, $book->getSheetByName('Cabang')->getCell('B2')->getValue());
             $this->assertSame(1, $book->getSheetByName('Teknisi')->getCell('C2')->getValue());
@@ -108,5 +108,18 @@ class PerformanceReportTest extends TestCase
         DB::table('service_logs')->insert(['id' => 'repeat', 'service_id' => 'old', 'service_status' => 600, 'timestamp' => '2026-02-09 10:00:00']);
         $data = app(PerformanceReportController::class)->index(Request::create('/?date_from=2026-02-08&date_to=2026-02-10&branch_ids[]=a'))->getData(true)['data_body'];
         $this->assertSame(0, $data['technicians'][0]['completed_in_period']);
+    }
+
+    public function test_scheduled_visits_without_arrival_and_machine_repeat_candidates_are_reported(): void
+    {
+        DB::table('service_details')->insert(['id' => 'd', 'service_id' => 'open', 'schedule_datetime' => '2026-02-05 09:00:00']);
+        DB::table('services')->insert(['id' => 'repeat', 'booking_code' => 'repeat', 'status' => 200, 'branch_id' => 'a', 'user_customer_id' => 'customer', 'user_technician_id' => 'tech', 'machine_id' => 'm', 'service_type' => 'SERVICES', 'created_at' => '2026-02-08 10:00:00']);
+        DB::table('service_logs')->insert(['id' => 'repeat-log', 'service_id' => 'repeat', 'service_status' => 200, 'timestamp' => '2026-02-08 11:00:00']);
+        $data = app(PerformanceReportController::class)->index(Request::create('/?date_from=2026-02-01&date_to=2026-02-10&branch_ids[]=a'))->getData(true)['data_body'];
+        $this->assertSame('Belum ada check-in', $data['visits'][0]['visit_status']);
+        $this->assertSame(2, $data['machines'][0]['service_count']);
+        $this->assertSame(1, $data['machines'][0]['repeat_candidates']);
+        $this->assertTrue($data['machines'][0]['history'][0]['repeat_candidate']);
+        $this->assertCount(3, $data['technician_orders']);
     }
 }

@@ -117,6 +117,9 @@ Route::middleware('jwt.auth')->group(function () {
         Route::get('performance/export', [Admin\PerformanceReportController::class, 'export']);
         Route::get('advanced-analysis', [Admin\AdvancedReportController::class, 'index']);
         Route::get('advanced-analysis/export', [Admin\AdvancedReportController::class, 'export']);
+        Route::get('operations-report', [Admin\OperationsReportController::class, 'index']);
+        Route::get('operations-report/export', [Admin\OperationsReportController::class, 'export']);
+        Route::put('operations-report/classification/{id}', [Admin\OperationsReportController::class, 'classify'])->whereUuid('id');
         Route::prefix('role')->group(function() {
             // GET /v1/admin/role
             Route::get('', [RoleController::class, 'index']);
