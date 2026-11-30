@@ -50,8 +50,8 @@ class MstMachineRepositoryEloquent extends BaseRepository implements MstMachineR
     {
         $query = $this->model->select(['id', 'name', 'type', 'barcode_code' ]);
         if ($keyword !== null) {
-            $query = $query->where('name', 'like', '%'.$keyword.'%');
-            $query = $query->orWhere('type', 'like', '%'.$keyword.'%');
+            $query = $query->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%'.$keyword.'%');
+            $query = $query->orWhere('type', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%'.$keyword.'%');
         }
 
         return $query->paginate($limit);

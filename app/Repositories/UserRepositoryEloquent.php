@@ -58,7 +58,7 @@ class UserRepositoryEloquent extends BaseRepository implements UserRepository
         ->orderBy('users.created_at', 'desc');
 
         if (!empty($request['keyword'])) {
-            $model = $model->where('name', 'like', '%' . $request['keyword'] . '%');
+            $model = $model->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $request['keyword'] . '%');
         }
         if (isset($request['is_active'])) {
             $model = $model->where('is_active', (bool) $request['is_active']);
@@ -391,8 +391,8 @@ class UserRepositoryEloquent extends BaseRepository implements UserRepository
     public function simpleSearch(string $keyword, string $type, $branches = [], $is_active = true)
     {
         $query = $this->model->where(function ($query) use ($keyword) {
-                $query->where('name', 'like', '%' . $keyword . '%')
-                ->orWhere('email', 'like', '%' . $keyword . '%');
+                $query->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $keyword . '%')
+                ->orWhere('email', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $keyword . '%');
             })->where('type', $type)
             ->where('is_active', $is_active)
             ->select('id', 'name', 'email', 'is_active', 'type');

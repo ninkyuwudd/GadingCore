@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('inboxes', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->foreignUuid('user_id')->references('id')->on('users');
             $table->foreignUuid('from_user_id')->references('id')->on('users');
             $table->string('type');

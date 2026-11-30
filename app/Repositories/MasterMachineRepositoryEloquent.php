@@ -52,8 +52,8 @@ class MasterMachineRepositoryEloquent extends BaseRepository implements MasterMa
 
         if (!empty($data['search'])) {
             $model = $model->where(function ($model) use ($data) {
-                $model->where('name', 'LIKE', '%' . $data['search'] . '%')
-                    ->orWhere('code', 'LIKE', '%' . $data['search'] . '%');
+                $model->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['search'] . '%')
+                    ->orWhere('code', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['search'] . '%');
             });
         }
 

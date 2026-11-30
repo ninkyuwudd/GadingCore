@@ -114,7 +114,7 @@ class CustomerReportController extends Controller
         abort_unless(in_array($viewer->type, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN, Role::TYPE_HEAD_TECH], true), 403);
         $filters = $request->validate(['keyword' => 'nullable|string|max:255']);
         $query = User::query()->where('type', Role::TYPE_CUSTOMER)->with(['customer', 'profile', 'branches']);
-        if (!empty($filters['keyword'])) $query->where('name', 'like', '%' . $filters['keyword'] . '%');
+        if (!empty($filters['keyword'])) $query->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $filters['keyword'] . '%');
         if ($viewer->type !== Role::TYPE_SUPER_ADMIN) {
             $ids = $viewer->branches->pluck('id')->all();
             $query->whereHas('branches', fn ($b) => $b->whereIn('branches.id', $ids));

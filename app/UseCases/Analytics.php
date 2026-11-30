@@ -69,7 +69,7 @@ class Analytics
         $duration_in_seconds = array();
         foreach ($services as $service) {
             if (!empty($service->assign_datetime) && !empty($service->approved_datetime)) {
-                array_push($duration_in_seconds, \timeToSeconds($service->assign_duration));
+                array_push($duration_in_seconds, \Carbon\Carbon::parse($service->approved_datetime)->diffInSeconds($service->assign_datetime, false));
             }
         }
         $avg_assign_time = '00:00:00';
@@ -82,7 +82,7 @@ class Analytics
         $duration_in_seconds = array();
         foreach ($services as $service) {
             if (!empty($service->finish_datetime) && !empty($service->start_datetime)) {
-                array_push($duration_in_seconds, \timeToSeconds($service->completion_duration));
+                array_push($duration_in_seconds, \Carbon\Carbon::parse($service->start_datetime)->diffInSeconds($service->finish_datetime, false));
             }
         }
         $avg_completion_time = '00:00:00';
@@ -94,8 +94,8 @@ class Analytics
         // average approved datetime
         $duration_in_seconds = array();
         foreach ($services as $service) {
-            if (!empty($service->approved_duration)) {
-                array_push($duration_in_seconds, \timeToSeconds($service->approved_duration));
+            if (!empty($service->approved_datetime) && !empty($service->created_at)) {
+                array_push($duration_in_seconds, \Carbon\Carbon::parse($service->created_at)->diffInSeconds($service->approved_datetime, false));
             }
         }
         $avg_approve_time = '00:00:00';

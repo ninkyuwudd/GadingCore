@@ -14,7 +14,7 @@ class CreateSettingsTable extends Migration
     public function up()
     {
         Schema::create('settings', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->string('name', 45)->nullable();
             $table->string('values', 45)->nullable();
         });

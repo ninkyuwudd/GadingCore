@@ -14,7 +14,7 @@ class CreateServiceDetailsTable extends Migration
     public function up()
     {
         Schema::create('service_details', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))');
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'));
             $table->uuid('service_id');
             $table->dateTimeTz('assign_datetime')->nullable();
             $table->dateTimeTz('tech_departure_datetime')->nullable();

@@ -118,7 +118,7 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
         ->orderBy('created_at', 'desc');
 
         if (!empty($data['booking_code'])) {
-            $model = $model->where('booking_code', 'like', '%' . $data['booking_code'] . '%');
+            $model = $model->where('booking_code', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['booking_code'] . '%');
         }
 
         if (!empty($data['user_customer_id'])) {
@@ -145,14 +145,14 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
         // filtering with customer name
         if (!empty($data['customer_name'])) {
             $model = $model->whereHas('customer', function ($query) use ($data) {
-                $query->where('name', 'like', '%' . $data['customer_name'] . '%');
+                $query->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['customer_name'] . '%');
             });
         }
 
         // filtering with technician name
         if (!empty($data['technician_name'])) {
             $model = $model->whereHas('technician', function ($query) use ($data) {
-                $query->where('name', 'like', '%' . $data['technician_name'] . '%');
+                $query->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['technician_name'] . '%');
             });
         }
 
@@ -833,9 +833,6 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
                     'tech_arrive_datetime',
                     'start_datetime',
                     'finish_datetime',
-                    DB::raw('sec_to_time(timestampdiff(second, services.created_at, sl.timestamp)) as approved_duration'),
-                    DB::raw('sec_to_time(timestampdiff(second, sl.timestamp, assign_datetime)) as assign_duration'),
-                    DB::raw('sec_to_time(timestampdiff(second, start_datetime, finish_datetime)) as completion_duration'),
                     DB::raw('date(services.created_at) as created_date'),
                 ]
             )

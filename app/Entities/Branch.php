@@ -16,6 +16,8 @@ class Branch extends Model implements Transformable
     use TransformableTrait;
 
     public $incrementing = false;
+
+    protected $keyType = 'string';
     protected $perPage = 10;
 
     /**

@@ -55,11 +55,11 @@ class MachineRepositoryEloquent extends BaseRepository implements MachineReposit
             $model = $model->where(function ($model) use ($data) {
                 $model->where(function ($model) use ($data) {
                     $model->whereHas('masterMachine', function ($model) use ($data) {
-                        $model->where('name', 'LIKE', '%' . $data['search'] . '%')
-                                ->orWhere('code', 'LIKE', '%' . $data['search'] . '%');
+                        $model->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['search'] . '%')
+                                ->orWhere('code', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['search'] . '%');
                     });
                 })->orWhere(function ($model) use ($data) {
-                    $model->where('serial_number', 'LIKE', '%' . $data['search'] . '%');
+                    $model->where('serial_number', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['search'] . '%');
                 });
             });
         }
@@ -114,8 +114,8 @@ class MachineRepositoryEloquent extends BaseRepository implements MachineReposit
 
         if (!empty($keyword)) {
             $model = $model->where(function ($query) use ($keyword) {
-                $query->where('machines.name', 'like', '%' . $keyword . '%')
-                    ->orWhere('machines.serial_number', 'like', '%' . $keyword . '%');
+                $query->where('machines.name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $keyword . '%')
+                    ->orWhere('machines.serial_number', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $keyword . '%');
             });
         }
         if (!empty($user_id)) {

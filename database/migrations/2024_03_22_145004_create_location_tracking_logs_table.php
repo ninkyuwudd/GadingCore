@@ -14,7 +14,7 @@ class CreateLocationTrackingLogsTable extends Migration
     public function up()
     {
         Schema::create('location_tracking_logs', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->float('geo_latitude')->nullable();
             $table->float('geo_longitude')->nullable();
 

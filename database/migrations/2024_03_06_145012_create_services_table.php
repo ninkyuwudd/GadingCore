@@ -14,9 +14,9 @@ class CreateServicesTable extends Migration
     public function up()
     {
         Schema::create('services', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->string('booking_code', 32)->unique('booking_code_UNIQUE');
-            $table->uuid('status')->default(0);
+            $table->integer('status')->default(0);
             $table->uuid('approved_by')->nullable();
             $table->uuid('assigned_by')->nullable();
             $table->float('service_cost')->default(0);

@@ -23,7 +23,7 @@ class CreateUserProfilesTable extends Migration
             $table->string('adress_sub_district', 64)->nullable();
             $table->string('adress_province', 64)->nullable();
             $table->string('adress_postal_code', 8)->nullable();
-            $table->uuid('address_city_id')->nullable();
+            $table->string('address_city_id', 5)->nullable();
 
             $table->timestamps();
 

@@ -16,7 +16,7 @@ class UserSeeder extends Seeder
     {
         // Create a superadmin user
         $user = User::create([
-            'id' => '1',
+            'id' => (string) \Illuminate\Support\Str::uuid(),
             'name' => 'Superadmin',
             'email' => 'admin@gadingmurni.tech',
             'password' => bcrypt('123123'),

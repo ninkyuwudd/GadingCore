@@ -14,7 +14,7 @@ class CreateServicesLogsTable extends Migration
     public function up()
     {
         Schema::create('service_logs', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))');
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'));
             $table->integer('service_status')->default(100);
             $table->dateTime('timestamp')->nullable();
             $table->uuid('service_id');

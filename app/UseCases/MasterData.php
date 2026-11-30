@@ -22,7 +22,7 @@ class MasterData
     public function getCities($request) {
         $builder = $this->cityRepo;
         if (isset($request['keyword'])) {
-            $builder = $builder->where('name', 'like', '%'.$request['keyword'].'%');
+            $builder = $builder->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%'.$request['keyword'].'%');
         }
         $page = $request['page'] ?? 1;
         $size = $request['size'] ?? self::DEFAULT_LIMIT;

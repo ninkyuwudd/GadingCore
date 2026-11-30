@@ -14,7 +14,7 @@ class CreateServiceListsTable extends Migration
     public function up()
     {
         Schema::create('service_lists', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))');
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'));
             $table->uuid('service_id');
             $table->string('sparepart_name', 64)->nullable();
             $table->float('cost')->nullable();

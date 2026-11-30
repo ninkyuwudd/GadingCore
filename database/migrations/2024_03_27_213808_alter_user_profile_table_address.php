@@ -30,7 +30,7 @@ return new class extends Migration
             $table->string('address_village', 64)->nullable();
             $table->string('address_postal_code', 8)->nullable();
 
-            $table->integer('address_city_id')->nullable()->change();
+            // The city identifier is already a string, matching cities.id.
             $table->integer('address_province_id')->nullable();
             $table->integer('address_district_id')->nullable();
             $table->bigInteger('address_village_id')->nullable();
@@ -57,7 +57,7 @@ return new class extends Migration
             $table->string('adress_province', 64)->nullable();
             $table->string('adress_postal_code', 8)->nullable();
 
-            $table->integer('address_city_id')->nullable()->change();
+            // The city identifier is already a string, matching cities.id.
             $table->integer('address_province_id')->nullable();
             $table->integer('address_district_id')->nullable();
             $table->integer('address_village_id')->nullable();

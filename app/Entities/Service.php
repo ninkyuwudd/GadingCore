@@ -125,7 +125,19 @@ class Service extends Model implements Transformable
 
     public function latestGeoLocationLog()
     {
-        return $this->hasOne(LocationTrackingLog::class, 'service_id', 'id')->ofMany('recorded_at', 'max');
+        return $this->hasOne(LocationTrackingLog::class, 'service_id', 'id')
+            ->whereNotNull('location_tracking_logs.recorded_at')
+            ->whereNotExists(function ($query) {
+                $query->selectRaw('1')->from('location_tracking_logs as later_location')
+                    ->whereColumn('later_location.service_id', 'location_tracking_logs.service_id')
+                    ->where(function ($query) {
+                        $query->whereColumn('later_location.recorded_at', '>', 'location_tracking_logs.recorded_at')
+                            ->orWhere(function ($query) {
+                                $query->whereColumn('later_location.recorded_at', 'location_tracking_logs.recorded_at')
+                                    ->whereColumn('later_location.id', '>', 'location_tracking_logs.id');
+                            });
+                    });
+            });
     }
 
     public function getStatusAttribute($value)

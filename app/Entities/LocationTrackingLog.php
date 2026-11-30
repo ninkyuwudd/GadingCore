@@ -14,6 +14,8 @@ class LocationTrackingLog extends Model implements Transformable
 
     public $incrementing = false;
 
+    protected $keyType = 'string';
+
     protected $fillable = [
         'id',
         'user_id',

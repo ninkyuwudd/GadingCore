@@ -36,7 +36,7 @@ class RoleRepositoryEloquent extends BaseRepository implements RoleRepository
     public function getList(array $request) {
         $model = $this->model;
         if (!empty($request['keyword'])) {
-            $model = $model->where('name_alias', 'like', '%' . $request['keyword'] . '%');
+            $model = $model->where('name_alias', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $request['keyword'] . '%');
         }
         if (isset($request['is_active'])) {
             $model = $model->where('is_active', $request['is_active']);

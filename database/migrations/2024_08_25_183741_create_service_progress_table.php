@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('service_progress', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->uuid('service_id');
             $table->integer('service_status')->default(0);
             $table->text('reason')->nullable();

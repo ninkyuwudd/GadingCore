@@ -61,7 +61,7 @@ class CustomerRepositoryEloquent extends BaseRepository implements CustomerRepos
 
         if (!empty($data['search'])) {
             $model = $model->where(function ($model) use ($data) {
-                $model->where('name', 'LIKE', '%' . $data['search'] . '%');
+                $model->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['search'] . '%');
             });
         }
 

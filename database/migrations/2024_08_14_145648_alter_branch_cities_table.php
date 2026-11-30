@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('branch_city', function (Blueprint $table) {
-            $table->string('city_id', 5)->change();
+            // city_id already has the same type as cities.id.
             $table->foreign('city_id', 'fk_branch_city_cities1')->references('id')->on('cities');
         });
     }

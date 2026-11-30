@@ -41,7 +41,7 @@ class BranchRepositoryEloquent extends BaseRepository implements BranchRepositor
         $model = $this->model;
 
         if (!empty($data['keyword'])) {
-            $model = $model->where('name', 'like', '%' . $data['keyword'] . '%');
+            $model = $model->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%' . $data['keyword'] . '%');
         }
 
         if (isset($data['is_active'])) {
@@ -119,7 +119,7 @@ class BranchRepositoryEloquent extends BaseRepository implements BranchRepositor
     public function getByCityName(string $city_name)
     {
         return $this->model->where('is_active', true)->whereHas('cities', function ($query) use ($city_name) {
-            $query->where('name', 'like', '%'.$city_name.'%');
+            $query->where('name', (\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like'), '%'.$city_name.'%');
         })->get();
     }
 

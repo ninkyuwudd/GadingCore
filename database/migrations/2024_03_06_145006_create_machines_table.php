@@ -14,7 +14,7 @@ class CreateMachinesTable extends Migration
     public function up()
     {
         Schema::create('machines', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->string('name', 64)->nullable();
             $table->string('type', 32)->nullable();
             $table->string('serial_number', 32)->nullable();

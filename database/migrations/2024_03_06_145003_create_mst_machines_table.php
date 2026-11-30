@@ -14,7 +14,7 @@ class CreateMstMachinesTable extends Migration
     public function up()
     {
         Schema::create('mst_machines', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))')->primary();
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'))->primary();
             $table->string('barcode_code', 16)->nullable()->unique();
             $table->string('name', 64)->nullable();
             $table->string('type', 32)->nullable();

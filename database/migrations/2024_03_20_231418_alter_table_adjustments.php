@@ -31,7 +31,7 @@ return new class extends Migration
         });
 
         Schema::create('service_reviews', function (Blueprint $table) {
-            $table->uuid('id')->default('(uuid_to_bin(uuid()))');
+            $table->uuid('id')->default(\Illuminate\Support\Facades\DB::raw('gen_random_uuid()'));
             $table->uuid('service_id');
             $table->uuid('user_id');
             $table->float('rating')->default(0);

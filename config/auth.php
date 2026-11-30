@@ -66,7 +66,7 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            'driver' => 'uuid-eloquent',
             'model' => App\Entities\User::class,
         ],
 
