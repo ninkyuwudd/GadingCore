@@ -68,7 +68,7 @@ class User
     {
         // $otp_type = $data['otp_type'] !== null ? ($data['otp_type'] === 'EMAIL' ? 'EMAIL' : 'WHATSAPP') : 'EMAIL';
 
-        $user = $this->userRepo->createCustomer($data);
+        $user = $this->userRepo->createCustomer($data)?->fresh();
         if (!empty($user)) {
             // $user_otp = Otp::digits(4)->expiry(30)->generate($user->id.env('JWT_SECRET'));
 

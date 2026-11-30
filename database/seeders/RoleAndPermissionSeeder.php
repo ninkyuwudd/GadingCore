@@ -41,7 +41,7 @@ class RoleAndPermissionSeeder extends Seeder
                 'name' => $name,
                 'actions' => ['VIEW', 'ADD', 'EDIT', 'DELETE'],
             ], $menus) : null;
-            $role = Role::create(['name' => $role, 'name_alias' => $alias, 'guard_name' => 'api', 'access_menus' => $accessMenus === null ? null : json_encode($accessMenus)]);
+            Role::firstOrCreate(['name' => $role, 'guard_name' => 'api'], ['name_alias' => $alias, 'access_menus' => $accessMenus === null ? null : json_encode($accessMenus)]);
         }
 
         foreach ($modules as $module => $moduleLabel) {
