@@ -117,7 +117,23 @@ Route::middleware('jwt.auth')->group(function () {
         Route::get('performance/export', [Admin\PerformanceReportController::class, 'export']);
         Route::get('advanced-analysis', [Admin\AdvancedReportController::class, 'index']);
         Route::get('advanced-analysis/export', [Admin\AdvancedReportController::class, 'export']);
+        Route::get('quality-workflows', [Admin\QualityWorkflowController::class, 'index']);
+        Route::get('quality-workflows/export', [Admin\QualityWorkflowController::class, 'export']);
+        Route::put('quality-workflows/warranty-policy', [Admin\QualityWorkflowController::class, 'updatePolicy']);
+        Route::get('quality-workflows/{type}/{id}/history', [Admin\QualityWorkflowController::class, 'history'])->whereUuid('id');
+        Route::post('quality-workflows/complaints', [Admin\QualityWorkflowController::class, 'createComplaint']);
+        Route::put('quality-workflows/complaints/{id}', [Admin\QualityWorkflowController::class, 'updateComplaint'])->whereUuid('id');
+        Route::post('quality-workflows/claims', [Admin\QualityWorkflowController::class, 'createClaim']);
+        Route::put('quality-workflows/claims/{id}', [Admin\QualityWorkflowController::class, 'decideClaim'])->whereUuid('id');
         Route::get('operations-report', [Admin\OperationsReportController::class, 'index']);
+        Route::get('sla-billing', [Admin\SlaBillingController::class, 'index']);
+        Route::get('sla-billing/export', [Admin\SlaBillingController::class, 'export']);
+        Route::post('sla-billing/policies', [Admin\SlaBillingController::class, 'savePolicy']);
+        Route::post('sla-billing/holidays', [Admin\SlaBillingController::class, 'addHoliday']);
+        Route::delete('sla-billing/holidays/{id}', [Admin\SlaBillingController::class, 'removeHoliday'])->whereNumber('id');
+        Route::post('sla-billing/invoices', [Admin\SlaBillingController::class, 'issue']);
+        Route::post('sla-billing/invoices/{id}/payments', [Admin\SlaBillingController::class, 'recordPayment'])->whereUuid('id');
+        Route::post('sla-billing/{type}/{id}/void', [Admin\SlaBillingController::class, 'voidEntry'])->whereUuid('id');
         Route::get('operations-report/export', [Admin\OperationsReportController::class, 'export']);
         Route::put('operations-report/classification/{id}', [Admin\OperationsReportController::class, 'classify'])->whereUuid('id');
         Route::prefix('role')->group(function() {

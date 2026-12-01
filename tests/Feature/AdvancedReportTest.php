@@ -93,7 +93,7 @@ class AdvancedReportTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'advanced-report'); file_put_contents($path, $bytes);
         try {
             $book = (new \PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
-            $this->assertSame(['Top 20 Pelanggan', 'Pelanggan Tidak Aktif', 'Kandidat Service Ulang', 'Review', 'Keterangan'], $book->getSheetNames());
+            $this->assertSame(['Top 20 Pelanggan', 'Pelanggan Tidak Aktif', 'Kandidat Service Ulang', 'Review', 'Rating Cabang', 'Rating Teknisi', 'Keterangan'], $book->getSheetNames());
             $this->assertSame('repeat', $book->getSheetByName('Kandidat Service Ulang')->getCell('A2')->getValue());
             $this->assertNull($book->getSheetByName('Review')->getCell('D2')->getValue());
             $book->disconnectWorksheets();

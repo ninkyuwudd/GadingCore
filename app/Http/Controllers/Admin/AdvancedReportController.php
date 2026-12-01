@@ -28,6 +28,8 @@ class AdvancedReportController extends Controller
             'branch_ids' => 'nullable|array|max:100', 'branch_ids.*' => 'distinct|exists:branches,id',
             'repeat_days' => 'nullable|integer|min:1|max:3650',
             'inactive_days' => 'nullable|integer|min:1|max:3650',
+            'review_technician_id' => 'nullable|uuid|exists:users,id',
+            'review_rating' => 'nullable|integer|between:1,5',
         ]);
         $input['repeat_days'] = $input['repeat_days'] ?? 30;
         $input['inactive_days'] = $input['inactive_days'] ?? 90;
@@ -100,7 +102,7 @@ class AdvancedReportController extends Controller
                 if (!$previous) continue;
                 $gapSeconds = $previous['at']->diffInSeconds($order->created_at);
                 if ($gapSeconds > (int) $input['repeat_days'] * 86400) continue;
-                $repeat[] = ['id' => $order->id, 'booking_code' => $order->booking_code,
+                $repeat[] = ['id' => $order->id, 'previous_id' => $previous['id'], 'booking_code' => $order->booking_code,
                     'customer' => $order->customer?->name, 'branch' => $order->branch?->name ?? 'Belum diketahui',
                     'machine' => $order->machine?->name, 'serial' => $order->machine?->serial_number,
                     'previous_booking' => $previous['code'], 'previous_finished_at' => $previous['at']->format('Y-m-d H:i:s'),
@@ -108,18 +110,23 @@ class AdvancedReportController extends Controller
             }
         }
 
-        $reviewQuery = ServiceReview::query()->with(['service.branch:id,name', 'service.customer:id,name'])
+        $reviewQuery = ServiceReview::query()->with(['service.branch:id,name', 'service.customer:id,name', 'service.technician:id,name'])
             ->where('created_at', '>=', $from)->where('created_at', '<=', $cutoff)
-            ->whereHas('service', function ($q) use ($branches) { if ($branches) $q->whereIn('branch_id', $branches); });
+            ->whereHas('service', function ($q) use ($branches, $input) { if ($branches) $q->whereIn('branch_id', $branches); if (!empty($input['review_technician_id'])) $q->where('user_technician_id', $input['review_technician_id']); });
+        if (!empty($input['review_rating'])) $reviewQuery->where('rating', (int) $input['review_rating']);
         $reviews = $reviewQuery->orderBy('created_at', 'desc')->get();
         $valid = $reviews->filter(fn ($r) => is_numeric($r->rating) && $r->rating >= 1 && $r->rating <= 5);
         $distribution = [];
         for ($star = 1; $star <= 5; $star++) $distribution[] = ['rating' => $star, 'count' => $valid->filter(fn ($r) => (float) $r->rating === (float) $star)->count()];
         $fractional = $valid->filter(fn ($r) => (float) $r->rating !== floor((float) $r->rating))->count();
-        $reviewRows = $reviews->map(fn ($r) => ['id' => $r->id, 'booking_code' => $r->service?->booking_code,
-            'branch' => $r->service?->branch?->name ?? 'Belum diketahui', 'customer' => $r->service?->customer?->name,
+        $reviewRows = $reviews->map(fn ($r) => ['id' => $r->id, 'service_id' => $r->service_id, 'booking_code' => $r->service?->booking_code,
+            'branch' => $r->service?->branch?->name ?? 'Belum diketahui', 'customer' => $r->service?->customer?->name, 'technician' => $r->service?->technician?->name,
             'rating' => $r->rating >= 1 && $r->rating <= 5 ? (float) $r->rating : null,
             'review' => $r->review, 'reviewed_at' => $r->created_at?->format('Y-m-d H:i:s')])->values()->all();
+        $ratingBy = function ($key) use ($valid) {
+            return $valid->groupBy(fn ($r) => $key === 'branch' ? ($r->service?->branch_id ?? 'unknown') : ($r->service?->user_technician_id ?? 'unknown'))
+                ->map(function ($group, $id) use ($key) { $first = $group->first(); return ['id' => $id, 'name' => ($key === 'branch' ? $first->service?->branch?->name : $first->service?->technician?->name) ?? 'Belum diketahui', 'count' => $group->count(), 'average' => round($group->avg('rating'), 2)]; })->values()->all();
+        };
 
         return [
             'filters' => $input, 'cutoff' => $cutoff->format('Y-m-d H:i:s'),
@@ -131,9 +138,8 @@ class AdvancedReportController extends Controller
                 'unknown_status' => $repeat === null ? null : $repeatUnknown, 'items' => $repeat],
             'satisfaction' => ['review_count' => $reviews->count(), 'valid_ratings' => $valid->count(), 'invalid_or_unrated' => $reviews->count() - $valid->count(),
                 'average' => $valid->count() ? round($valid->avg('rating'), 2) : null,
-                'distribution' => $distribution, 'fractional_ratings' => $fractional, 'items' => $reviewRows],
-            'unavailable' => ['warranty' => 'Data masa garansi dan hubungan klaim belum tersedia.',
-                'complaints' => 'Status dan penanganan komplain belum tersedia.', 'revenue' => 'Pencatatan pembayaran dan definisi pendapatan belum dapat diverifikasi.',
+                'distribution' => $distribution, 'fractional_ratings' => $fractional, 'by_branch' => $ratingBy('branch'), 'by_technician' => $ratingBy('technician'), 'items' => $reviewRows],
+            'unavailable' => ['revenue' => 'Pencatatan pembayaran dan definisi pendapatan belum dapat diverifikasi.',
                 'maintenance' => 'Jadwal atau aturan maintenance berkala belum tersedia.'],
         ];
     }
@@ -151,7 +157,9 @@ class AdvancedReportController extends Controller
             'Top 20 Pelanggan' => [['ID', 'Pelanggan', 'Order Periode', 'Order Terakhir Dalam Periode'], array_map(fn ($r) => [$r['customer_id'], $r['name'], $r['orders'], $r['last_order']], $report['customers']['top'])],
             'Pelanggan Tidak Aktif' => [['ID', 'Pelanggan', 'Order Terakhir Semua Cabang', 'Hari Sejak Order'], array_map(fn ($r) => [$r['customer_id'], $r['name'], $r['last_order'], $r['days_since_order']], $report['customers']['inactive'] ?? [])],
             'Kandidat Service Ulang' => [['Booking', 'Pelanggan', 'Cabang Saat Ini', 'Mesin', 'Serial', 'Booking Sebelumnya', 'Selesai Sebelumnya', 'Order Baru', 'Jeda Hari'], array_map(fn ($r) => [$r['booking_code'], $r['customer'], $r['branch'], $r['machine'], $r['serial'], $r['previous_booking'], $r['previous_finished_at'], $r['ordered_at'], $r['gap_days']], $report['repeat_service']['items'] ?? [])],
-            'Review' => [['Booking', 'Cabang Saat Ini', 'Pelanggan', 'Rating', 'Review', 'Tanggal Review'], array_map(fn ($r) => [$r['booking_code'], $r['branch'], $r['customer'], $r['rating'], $r['review'], $r['reviewed_at']], $report['satisfaction']['items'])],
+            'Review' => [['Booking', 'Cabang Saat Ini', 'Pelanggan', 'Rating', 'Review', 'Tanggal Review', 'Teknisi Saat Ini'], array_map(fn ($r) => [$r['booking_code'], $r['branch'], $r['customer'], $r['rating'], $r['review'], $r['reviewed_at'], $r['technician']], $report['satisfaction']['items'])],
+            'Rating Cabang' => [['Cabang Saat Ini', 'Jumlah Rating', 'Rata-rata'], array_map(fn ($r) => [$r['name'], $r['count'], $r['average']], $report['satisfaction']['by_branch'])],
+            'Rating Teknisi' => [['Teknisi Saat Ini', 'Jumlah Rating', 'Rata-rata'], array_map(fn ($r) => [$r['name'], $r['count'], $r['average']], $report['satisfaction']['by_technician'])],
             'Keterangan' => [['Indikator', 'Nilai atau definisi'], [
                 ['Periode', $report['filters']['date_from'] . ' s.d. ' . $report['filters']['date_to']], ['Cutoff', $report['cutoff']],
                 ['Pelanggan aktif', $report['customers']['active']], ['Pelanggan baru', $report['customers']['new']], ['Pelanggan repeat', $report['customers']['repeat']],
@@ -161,7 +169,8 @@ class AdvancedReportController extends Controller
                 ['Kandidat', 'Order mesin yang sama setelah pekerjaan sebelumnya berstatus selesai. Kandidat bukan klaim garansi terkonfirmasi.'],
                 ['Retensi', 'Pelanggan dengan order pada cabang terpilih; riwayat pertama dan terakhir diperiksa lintas semua cabang. Order batal tetap termasuk.'],
                 ['Review', 'Periode berdasarkan tanggal review. Rating di luar 1-5 dipisahkan dari rata-rata.'],
-                ['Garansi / komplain / pendapatan / maintenance', 'Belum dapat dihitung; periksa definisi dan data sumber.'],
+                ['Teknisi review', 'Menggunakan teknisi yang saat ini ditugaskan pada order.'],
+                ['Pendapatan / maintenance', 'Belum dapat dihitung; periksa definisi dan data sumber.'],
                 ['Filter', json_encode($report['filters'], JSON_UNESCAPED_UNICODE)],
             ]],
         ];
