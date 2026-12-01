@@ -130,7 +130,7 @@ class OperationsReportController extends Controller
         $categories[] = ['key' => 'unclassified', 'label' => 'Belum dikategorikan', 'count' => $counts['unclassified'] ?? 0];
         return $this->success('Berhasil', ['filters' => $filters, 'issue_categories' => self::ISSUES, 'action_categories' => self::ACTIONS,
             'issue_counts' => $categories, 'issue_total' => $issues->count(), 'issues' => $issues->forPage((int) ($filters['issue_page'] ?? 1), 25)->values(),
-            'activity_total' => $activity->count(), 'activities' => $activity->forPage((int) ($filters['activity_page'] ?? 1), 25)->values()]);
+            'activity_total' => $activity->count(), 'activity_counts' => $activity->countBy('type'), 'activities' => $activity->forPage((int) ($filters['activity_page'] ?? 1), 25)->values()]);
     }
 
     public function classify(Request $request, string $id)

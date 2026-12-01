@@ -66,6 +66,7 @@ class OperationsReportTest extends TestCase
         $query = Request::create('/?date_from=2026-01-01&date_to=2026-01-31&branch_ids[]=b&event_type=assignment');
         $data = app(OperationsReportController::class)->index($query)->getData(true)['data_body'];
         $this->assertSame(1, $data['activity_total']);
+        $this->assertSame(1, $data['activity_counts']['assignment']);
         $this->assertSame('assignment', $data['activities'][0]['type']);
         $this->assertStringContainsString('Belum ditugaskan → Teknisi', $data['activities'][0]['detail']);
     }
@@ -83,5 +84,15 @@ class OperationsReportTest extends TestCase
             $this->assertSame('s', $cell->getDataType());
             $book->disconnectWorksheets();
         } finally { @unlink($path); }
+    }
+
+    public function test_activity_counts_include_events_beyond_the_first_page(): void
+    {
+        for ($i = 0; $i < 30; $i++) {
+            DB::table('service_logs')->insert(['id' => 'extra-'.$i, 'service_id' => 's', 'user_id' => 'ho', 'service_status' => 100, 'timestamp' => '2026-01-03 10:00:00']);
+        }
+        $data = app(OperationsReportController::class)->index(Request::create('/?date_from=2026-01-01&date_to=2026-01-31'))->getData(true)['data_body'];
+        $this->assertSame(31, $data['activity_counts']['status']);
+        $this->assertCount(25, $data['activities']);
     }
 }
