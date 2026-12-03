@@ -538,13 +538,17 @@ class Notification {
         ]);
     }
 
-    public function serviceStatusChanged($service, $fromUserId, string $title, string $action): void
+    public function serviceStatusChanged($service, $fromUserId, string $title, string $action, array $additionalUserIds = [], array $additionalBranchIds = []): void
     {
         try {
             $customer = $this->userRepo->with('branches')->find($service->user_customer_id);
-            $branchIds = $customer ? $customer->branches->pluck('id') : collect();
+            $branchIds = $service->branch_id
+                ? collect([$service->branch_id])
+                : ($customer ? $customer->branches->pluck('id') : collect());
+            $branchIds = $branchIds->merge($additionalBranchIds)->filter()->unique();
             $recipients = $this->userRepo->findWhereIn('id', array_values(array_filter([
                 $service->user_customer_id, $service->user_admin_id, $service->user_head_technician_id, $service->user_technician_id,
+                ...$additionalUserIds,
             ])))->merge($this->userRepo->findUserByBranchesAndType($branchIds, Role::TYPE_ADMIN))
                 ->merge($this->userRepo->findUserByBranchesAndType($branchIds, Role::TYPE_HEAD_TECH))
                 ->filter(fn ($user) => $user && $user->is_active && $user->id !== $fromUserId)->unique('id');
@@ -552,7 +556,12 @@ class Notification {
             $push = [];
             foreach ($recipients as $recipient) {
                 $data = ['id' => $service->id, 'booking_code' => $service->booking_code];
-                $this->saveInbox($recipient->id, $fromUserId, 'SERVICE_STATUS_CHANGED', $title, $body, $data);
+                $type = 'SERVICE_STATUS_CHANGED';
+                if ($title === 'Penugasan Teknisi') {
+                    $type = $additionalUserIds ? 'TECHNICIAN_REASSIGN'
+                        : ($recipient->id === $service->user_technician_id ? 'NEW_ASSIGN' : 'BOOKING_ASSIGNED_TECHNICIAN');
+                }
+                $this->saveInbox($recipient->id, $fromUserId, $type, $title, $body, $data);
                 foreach ($this->deviceTokens($recipient) as $deviceToken => $deviceType) {
                     $push[] = ['type' => $deviceType, 'data' => ['token' => $deviceToken,
                         'data' => $data, 'notification' => ['title' => $title, 'body' => $body]]];

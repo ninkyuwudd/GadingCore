@@ -291,12 +291,9 @@ class ServiceController extends Controller
             if ($request->schedule_datetime !== null &&
                 strtotime($request->schedule_datetime) !== ($previousSchedule ? strtotime($previousSchedule) : false)
             ) {
-                $this->notificationService->scheduleChange(
-                    auth()->user()->id,
-                    $item->user_customer_id,
-                    $item->id,
-                    $item->booking_code
-                );
+                $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Perubahan Jadwal', 'diubah jadwalnya');
+            } else {
+                $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pemesanan Diperbarui', 'diperbarui');
             }
 
             $response = [
@@ -349,7 +346,7 @@ class ServiceController extends Controller
                 return $this->error(trans('messages.validation_error'), 'Service not found', 404);
             }
 
-            $this->notificationService->bookingAccepted(auth()->user()->id, $service->user_customer_id, $service->user_admin_id, $service->id, $service->booking_code);
+            $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pemesanan Diterima', 'diterima');
 
             $response = [
                 'service' => $service
@@ -416,26 +413,13 @@ class ServiceController extends Controller
             $previousTechnician = $existing->user_technician_id;
             $service = $this->serviceUC->progressUpdate(Status::ONGOING, $service_id, auth()->user()->id, $request->all());
 
-            if ($previousTechnician !== null) {
-                $this->notificationService->technicianReAssign(
-                    auth()->user()->id,
-                    $service->user_technician_id,
-                    $service->user_customer_id,
-                    $service->user_admin_id,
-                    $service->id,
-                    $service->booking_code,
-                    $previousTechnician
-                );
-            } else {
-                $this->notificationService->bookingAssignedTechnician(
-                    auth()->user()->id,
-                    $service->user_technician_id,
-                    $service->user_customer_id,
-                    $service->user_admin_id,
-                    $service->id,
-                    $service->booking_code
-                );
-            }
+            $this->notificationService->serviceStatusChanged(
+                $service,
+                auth()->id(),
+                'Penugasan Teknisi',
+                $previousTechnician ? 'dialihkan kepada teknisi' : 'ditugaskan kepada teknisi',
+                array_filter([$previousTechnician])
+            );
 
             $response = [
                 'service' => $service
@@ -465,15 +449,7 @@ class ServiceController extends Controller
 
             $service = $this->serviceUC->progressUpdate(Status::PROCESSING, $service_id, auth()->user()->id, $request->all());
 
-            $this->notificationService->technicianStartService(
-                auth()->user()->id,
-                $service->user_technician_id,
-                $service->user_customer_id,
-                $service->user_admin_id,
-                $service->user_head_technician_id,
-                $service->id,
-                $service->booking_code
-            );
+            $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pelayanan Dimulai', 'mulai dikerjakan');
 
             $response = [
                 'service' => $service
@@ -498,15 +474,7 @@ class ServiceController extends Controller
 
             $service = $this->serviceUC->progressUpdate(Status::VALIDATING, $service_id, auth()->user()->id, $request->all());
 
-            $this->notificationService->technicianFinishService(
-                auth()->user()->id,
-                $service->user_technician_id,
-                $service->user_customer_id,
-                $service->user_admin_id,
-                $service->user_head_technician_id,
-                $service->id,
-                $service->booking_code,
-            );
+            $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Menunggu Konfirmasi', 'selesai dikerjakan dan menunggu konfirmasi pelanggan');
 
             $response = [
                 'service' => $service
@@ -531,6 +499,7 @@ class ServiceController extends Controller
 
             $user_id = auth()->user()->id;
             $service = $this->serviceUC->updateList($service_id, $request->all(), $user_id);
+            $this->notificationService->serviceStatusChanged($service, $user_id, 'Rincian Service Diperbarui', 'diperbarui rincian servicenya');
             $response = [
                 'service' => $service
             ];

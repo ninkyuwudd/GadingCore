@@ -62,7 +62,7 @@ class ServiceController extends Controller
 
             $service = $this->serviceUC->customerBooking($input, $input['user_customer_id']);
 
-            $this->notificationService->bookingNewEntry($input['user_customer_id'], $service->id, $service->booking_code);
+            $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pemesanan Baru', 'dibuat');
 
             $response = [
                 'service' => $service
@@ -94,6 +94,7 @@ class ServiceController extends Controller
             $this->validator->with($request->all())->passesOrFail('customer_update_booking');
 
             $service = $this->serviceUC->updateBooking($service_id, $request->all(), $user->id);
+            $this->notificationService->serviceStatusChanged($service, $user->id, 'Pemesanan Diperbarui', 'diperbarui');
 
             $response = [
                 'service' => $service
@@ -175,15 +176,7 @@ class ServiceController extends Controller
 
             $service = $this->serviceUC->progressUpdate(Status::FINISHED, $service_id, $user->id, $request->all());
 
-            $this->notificationService->customerApproveFinish(
-                auth()->user()->id,
-                $service->user_customer_id,
-                $service->user_technician_id,
-                $service->user_admin_id,
-                $service->user_head_technician_id,
-                $service->id,
-                $service->booking_code,
-            );
+            $this->notificationService->serviceStatusChanged($service, $user->id, 'Pelayanan Dikonfirmasi', 'dikonfirmasi selesai oleh pelanggan');
 
 
             $response = [
