@@ -94,4 +94,7 @@ return [
     'booking_status_waiting_approval_template' => "Silahkan melakukan konfirmasi service dan pembayaran, dan berikan review kepada teknisi kami",
     'booking_status_finish_title' => 'Selesai',
     'booking_status_finish_template' => "No. Booking <b>%s</b> telah selesai, terima kasih telah menggunakan jasa kami.",
+    'invalid_otp' => 'Kode OTP salah atau sudah kedaluwarsa',
+    'account_not_registered' => 'Akun tidak terdaftar',
+    'otp_send_failed' => 'Email OTP gagal dikirim. Silakan coba lagi beberapa saat lagi',
 ];

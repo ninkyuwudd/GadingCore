@@ -43,11 +43,11 @@ class Notification {
                     ]
                 );
 
-                if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                     $sendNotification[] = [
-                        'type' => 'MOBILE',
+                        'type' => $deviceType,
                         'data' => [
-                            'token' => $inboxUser->device_token,
+                            'token' => $deviceToken,
                             'data' => [
                                 'id' => $service_id,
                                 'booking_code' => $booking_code
@@ -96,11 +96,11 @@ class Notification {
                         ]
                     );
 
-                    if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                    foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                         $sendNotification[] = [
-                            'type' => 'MOBILE',
+                            'type' => $deviceType,
                             'data' => [
-                                'token' => $inboxUser->device_token,
+                                'token' => $deviceToken,
                                 'data' => [
                                     'id' => $service_id,
                                     'booking_code' => $booking_code
@@ -125,11 +125,11 @@ class Notification {
                         ]
                     );
 
-                    if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                    foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                         $sendNotification[] = [
-                            'type' => 'MOBILE',
+                            'type' => $deviceType,
                             'data' => [
-                                'token' => $inboxUser->device_token,
+                                'token' => $deviceToken,
                                 'data' => [
                                     'id' => $service_id,
                                     'booking_code' => $booking_code
@@ -179,11 +179,11 @@ class Notification {
                         ]
                     );
 
-                    if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                    foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                         $sendNotification[] = [
-                            'type' => 'MOBILE',
+                            'type' => $deviceType,
                             'data' => [
-                                'token' => $inboxUser->device_token,
+                                'token' => $deviceToken,
                                 'data' => [
                                     'id' => $service_id,
                                     'booking_code' => $booking_code
@@ -208,11 +208,11 @@ class Notification {
                         ]
                     );
 
-                    if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                    foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                         $sendNotification[] = [
-                            'type' => 'MOBILE',
+                            'type' => $deviceType,
                             'data' => [
-                                'token' => $inboxUser->device_token,
+                                'token' => $deviceToken,
                                 'data' => [
                                     'id' => $service_id,
                                     'booking_code' => $booking_code
@@ -262,11 +262,11 @@ class Notification {
                     ]
                 );
 
-                if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                     $sendNotification[] = [
-                        'type' => 'MOBILE',
+                        'type' => $deviceType,
                         'data' => [
-                            'token' => $inboxUser->device_token,
+                            'token' => $deviceToken,
                             'data' => [
                                 'id' => $service_id,
                                 'booking_code' => $booking_code
@@ -312,11 +312,11 @@ class Notification {
                     ]
                 );
 
-                if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                     $sendNotification[] = [
-                        'type' => 'MOBILE',
+                        'type' => $deviceType,
                         'data' => [
-                            'token' => $inboxUser->device_token,
+                            'token' => $deviceToken,
                             'data' => [
                                 'id' => $service_id,
                                 'booking_code' => $booking_code
@@ -363,11 +363,11 @@ class Notification {
                         ]
                     );
 
-                    if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                    foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                         $sendNotification[] = [
-                            'type' => 'MOBILE',
+                            'type' => $deviceType,
                             'data' => [
-                                'token' => $inboxUser->device_token,
+                                'token' => $deviceToken,
                                 'data' => [
                                     'id' => $service_id,
                                     'booking_code' => $booking_code
@@ -392,11 +392,11 @@ class Notification {
                         ]
                     );
 
-                    if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                    foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                         $sendNotification[] = [
-                            'type' => 'MOBILE',
+                            'type' => $deviceType,
                             'data' => [
-                                'token' => $inboxUser->device_token,
+                                'token' => $deviceToken,
                                 'data' => [
                                     'id' => $service_id,
                                     'booking_code' => $booking_code
@@ -443,11 +443,11 @@ class Notification {
                     ]
                 );
 
-                if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+                foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                     $sendNotification[] = [
-                        'type' => 'MOBILE',
+                        'type' => $deviceType,
                         'data' => [
-                            'token' => $inboxUser->device_token,
+                            'token' => $deviceToken,
                             'data' => [
                                 'id' => $service_id,
                                 'booking_code' => $booking_code
@@ -486,11 +486,11 @@ class Notification {
                 ]
             );
 
-            if ($inboxUser->device_token !== null && $inboxUser->device_token !== "") {
+            foreach ($this->deviceTokens($inboxUser) as $deviceToken => $deviceType) {
                 $sendNotification[] = [
-                    'type' => 'MOBILE',
+                    'type' => $deviceType,
                     'data' => [
-                        'token' => $inboxUser->device_token,
+                        'token' => $deviceToken,
                         'data' => [
                             'id' => $service_id,
                             'booking_code' => $booking_code
@@ -507,6 +507,21 @@ class Notification {
                 $this->send($sendNotification);
             }
         } catch (\Throwable $e) { \Log::warning('Gagal memproses notifikasi', ['exception' => get_class($e)]); }
+    }
+
+    /**
+     * Push targets of a user: token => type (MOBILE app / WEB dashboard).
+     */
+    private function deviceTokens($user): array
+    {
+        $tokens = [];
+        if ($user && !empty($user->device_token)) {
+            $tokens[$user->device_token] = 'MOBILE';
+        }
+        if ($user && !empty($user->web_device_token)) {
+            $tokens[$user->web_device_token] = $tokens[$user->web_device_token] ?? 'WEB';
+        }
+        return $tokens;
     }
 
     public function saveInbox($user_id, $from_user_id, $type, $title, $body, $data)
@@ -538,8 +553,8 @@ class Notification {
             foreach ($recipients as $recipient) {
                 $data = ['id' => $service->id, 'booking_code' => $service->booking_code];
                 $this->saveInbox($recipient->id, $fromUserId, 'SERVICE_STATUS_CHANGED', $title, $body, $data);
-                if ($recipient->device_token) {
-                    $push[] = ['type' => 'MOBILE', 'data' => ['token' => $recipient->device_token,
+                foreach ($this->deviceTokens($recipient) as $deviceToken => $deviceType) {
+                    $push[] = ['type' => $deviceType, 'data' => ['token' => $deviceToken,
                         'data' => $data, 'notification' => ['title' => $title, 'body' => $body]]];
                 }
             }
@@ -553,7 +568,13 @@ class Notification {
         try {
             $url = config('services.notification.url');
             if (!$url) {
-                \Log::warning('Layanan push notifikasi belum dikonfigurasi.');
+                // No external gateway: send straight to Firebase if configured.
+                $fcm = app(\App\Services\FcmService::class);
+                if ($fcm->isConfigured()) {
+                    $fcm->sendMany($notification);
+                    return;
+                }
+                \Log::warning('Layanan push notifikasi belum dikonfigurasi. Isi FIREBASE_CREDENTIALS atau NOTIFICATION_URL.');
                 return;
             }
             Http::timeout(5)->post(rtrim($url, '/') . '/notification', [

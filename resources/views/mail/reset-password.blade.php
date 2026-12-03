@@ -20,7 +20,7 @@
 
     <p>Please ensure to keep your OTP secure and do not share it with anyone.</p>
 
-    <p>Best regards,<br>
+    <p>Best regards,<br>{{ $data['company_name'] }}</p>
 
 </body>
 </html>

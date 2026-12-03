@@ -14,6 +14,7 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\MasterMachineController;
 use App\Http\Controllers\InboxController;
+use App\Http\Controllers\BannerController;
 use App\Http\Controllers\RegionController;
 
 /*
@@ -103,6 +104,9 @@ Route::middleware('jwt.auth')->group(function () {
     // POST /v1/image/upload
     Route::post('image/upload', [ImageController::class, 'upload']);
 
+    // GET /v1/banner (active banners for the mobile app)
+    Route::get('banner', [BannerController::class, 'active']);
+
 
     Route::prefix('inbox')->group(function () {
         Route::get('', [InboxController::class, 'index']);
@@ -184,6 +188,13 @@ Route::middleware('jwt.auth')->group(function () {
             Route::delete('{id}', [Admin\MasterMachineController::class, 'delete']);
         });
 
+        Route::prefix('banner')->group(function () {
+            Route::get('', [Admin\BannerController::class, 'index']);
+            Route::post('', [Admin\BannerController::class, 'create']);
+            Route::put('{id}', [Admin\BannerController::class, 'update'])->whereUuid('id');
+            Route::delete('{id}', [Admin\BannerController::class, 'delete'])->whereUuid('id');
+        });
+
         Route::prefix('machine-category')->group(function () {
             Route::get('', [Admin\MachineCategoryController::class, 'index']);
             Route::get('{id}', [Admin\MachineCategoryController::class, 'find']);
@@ -208,6 +219,8 @@ Route::middleware('jwt.auth')->group(function () {
             // GET /v1/admin/service
             Route::get('', [Admin\ServiceController::class, 'index']);
             Route::get('technician-locations', [Admin\TechnicianLocationController::class, 'index']);
+            // GET /v1/admin/service/technician-locations/latest (one row per technician)
+            Route::get('technician-locations/latest', [Admin\TechnicianLocationController::class, 'latestByTechnician']);
             Route::get('export', [Admin\ServiceController::class, 'export']);
             Route::get('export-activity', [Admin\ServiceController::class, 'exportActivity']);
             // POST /v1/admin/service

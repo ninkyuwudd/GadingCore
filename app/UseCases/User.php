@@ -3,6 +3,8 @@
 namespace App\UseCases;
 
 use App\Mail\RegistrationVerifyMail;
+use App\Mail\ResetPasswordMail;
+use Illuminate\Support\Facades\Log;
 use App\Repositories\UserRepository;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Auth\Events\Registered;
@@ -70,7 +72,7 @@ class User
 
         $user = $this->userRepo->createCustomer($data)?->fresh();
         if (!empty($user)) {
-            // $user_otp = Otp::digits(4)->expiry(30)->generate($user->id.env('JWT_SECRET'));
+            // $user_otp = Otp::digits(4)->expiry(30)->generate($user->id.config('jwt.secret'));
 
             // $mail = array(
             //     'user_name' => $user->name,
@@ -197,7 +199,7 @@ class User
         $user = $this->userRepo->findOne($data['user_id']);
 
         if ($user !== null) {
-            $user_otp = Otp::digits(4)->expiry(30)->generate($user->id.env('JWT_SECRET'));
+            $user_otp = Otp::digits(4)->expiry(30)->generate($user->id.config('jwt.secret'));
 
             $dataOtp = array(
                 'user_name' => $user->name,
@@ -208,7 +210,15 @@ class User
 
             switch ($data['otp_type']) {
                 case 'EMAIL':
-                        $response = Mail::to($user->email)->send(new RegistrationVerifyMail($dataOtp));
+                    $mailable = ($data['purpose'] ?? null) === 'RESET_PASSWORD'
+                        ? new ResetPasswordMail($dataOtp)
+                        : new RegistrationVerifyMail($dataOtp);
+                    try {
+                        Mail::to($user->email)->send($mailable);
+                    } catch (\Throwable $e) {
+                        Log::error('OTP email failed: '.$e->getMessage(), ['user_id' => $user->id]);
+                        throw new \Exception(trans('messages.otp_send_failed'), 503);
+                    }
                     break;
                 case 'WHATSAPP':
                         $this->whatsappService->send($user['mobile_number'], view('whatsapp.registration-verify', ['data' => $dataOtp])->render());

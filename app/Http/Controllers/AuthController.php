@@ -61,8 +61,12 @@ class AuthController extends Controller
 
     public function updateDeviceToken(Request $request)
     {
-        $data = $request->validate(['device_token' => 'required|string|max:4096']);
-        $request->user('api')->update(['device_token' => $data['device_token']]);
+        $data = $request->validate([
+            'device_token' => 'required|string|max:4096',
+            'platform' => 'nullable|string|in:MOBILE,WEB,mobile,web',
+        ]);
+        $column = strtoupper($data['platform'] ?? 'MOBILE') === 'WEB' ? 'web_device_token' : 'device_token';
+        $request->user('api')->update([$column => $data['device_token']]);
         return $this->success(trans('messages.success'), []);
     }
 
@@ -153,7 +157,8 @@ class AuthController extends Controller
             $response = $this->authUC->requestResetPassword($request->all());
             $this->userUC->requestOtp([
                 'user_id' => $response->id,
-                'otp_type' => $request->otp_type
+                'otp_type' => $request->otp_type,
+                'purpose' => 'RESET_PASSWORD',
             ]);
 
             return $this->success(trans('messages.password_reset_request'), $response);

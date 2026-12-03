@@ -61,7 +61,8 @@ class User extends Authenticatable implements JWTSubject, Transformable, MustVer
         'type',
         'created_by',
         'updated_by',
-        'device_token'
+        'device_token',
+        'web_device_token',
     ];
 
     /**
@@ -72,6 +73,7 @@ class User extends Authenticatable implements JWTSubject, Transformable, MustVer
     protected $hidden = [
         'password',
         'remember_token',
+        'web_device_token',
     ];
 
     /**

@@ -53,9 +53,12 @@ class Auth
         $device_token = $request['device_token'] ?? null;
 
         if ($device_token !== null && $device_token !== "") {
-            $this->userRepo->updateDeviceToken($user->id, $request['device_token'] ?? null);
+            $platform = strtoupper((string) ($request['platform'] ?? 'MOBILE')) === 'WEB' ? 'WEB' : 'MOBILE';
+            $this->userRepo->updateDeviceToken($user->id, $device_token, $platform);
 
-            $user->device_token = $request['device_token'] ?? null;
+            if ($platform === 'MOBILE') {
+                $user->device_token = $device_token;
+            }
         }
 
         $response = array(
@@ -80,14 +83,14 @@ class Auth
         }
 
         if ($user === null) {
-            throw new \Exception('User not found', 404);
+            throw new \Exception(trans('messages.account_not_registered'), 404);
         }
 
         // $mail = array(
         //     'user_name' => $user->name,
         //     'company_name' => config('app.name'),
         //     'user_email' => $user_otp,
-        //     'user_otp' => Otp::digits(4)->expiry(30)->generate($user->id.env('JWT_SECRET')),
+        //     'user_otp' => Otp::digits(4)->expiry(30)->generate($user->id.config('jwt.secret')),
         // );
 
         // $responseMail = Mail::to($user->email)->send(new RegistrationVerifyMail($mail));
@@ -106,13 +109,13 @@ class Auth
         }
 
         if ($user === null) {
-            throw new \Exception('User not found', 404);
+            throw new \Exception(trans('messages.account_not_registered'), 404);
         }
 
-        $valid = Otp::digits(4)->expiry(30)->check($data['otp'], $user->id.env('JWT_SECRET'));
+        $valid = Otp::digits(4)->expiry(30)->check($data['otp'], $user->id.config('jwt.secret'));
 
         if (!$valid) {
-            throw new \Exception('Invalid OTP', 400);
+            throw new \Exception(trans('messages.invalid_otp'), 400);
         }
 
         $user = $this->userRepo->updatePassword($user->id, $data['new_password']);
@@ -141,7 +144,7 @@ class Auth
             'user_name' => $user->name,
             'company_name' => config('app.name'),
             'user_email' => $user->email,
-            'user_otp' => Otp::digits(4)->expiry(30)->generate($user->id.env('JWT_SECRET')),
+            'user_otp' => Otp::digits(4)->expiry(30)->generate($user->id.config('jwt.secret')),
         );
 
         $responseMail = Mail::to($user->email)->send(new RegistrationVerifyMail($mail));
@@ -151,7 +154,7 @@ class Auth
 
     public function verifyRegistration(User $user, string $otp)
     {
-        $valid = Otp::digits(4)->expiry(30)->check($otp, $user->id.env('JWT_SECRET'));
+        $valid = Otp::digits(4)->expiry(30)->check($otp, $user->id.config('jwt.secret'));
 
         if (!$valid) {
             throw new \Exception(trans('messages.invalid_otp'), 400);

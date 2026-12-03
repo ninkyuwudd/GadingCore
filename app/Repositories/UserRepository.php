@@ -17,5 +17,5 @@ interface UserRepository extends RepositoryInterface
     public function createCustomer(array $data): ?User;
     public function updateCustomerData(string $user_id, array $data): ?User;
     public function customerCompletingData(string $user_id, array $data): ?User;
-    public function updateDeviceToken($user_id, $device_token);
+    public function updateDeviceToken($user_id, $device_token, $platform = 'MOBILE');
 }

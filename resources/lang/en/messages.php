@@ -35,4 +35,7 @@ return [
     'user_data_not_deleted' => 'User data not deleted',
     'user_data_deleted' => 'User data deleted successfully',
     'user_data_not_verified' => 'User data not verified',
+    'invalid_otp' => 'The OTP code is wrong or has expired',
+    'account_not_registered' => 'Account is not registered',
+    'otp_send_failed' => 'Failed to send the OTP email. Please try again in a moment',
 ];

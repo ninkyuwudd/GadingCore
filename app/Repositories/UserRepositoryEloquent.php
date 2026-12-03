@@ -424,13 +424,19 @@ class UserRepositoryEloquent extends BaseRepository implements UserRepository
         return $user;
     }
 
-    public function updateDeviceToken($user_id, $device_token) {
+    public function updateDeviceToken($user_id, $device_token, $platform = 'MOBILE') {
         $user = $this->model->find($user_id);
         if (!$user || $device_token === null || $device_token === "") {
             return null;
         }
 
-        $user->device_token = $device_token;
+        // Mobile app and web dashboard keep separate tokens so one login
+        // does not stop push notifications on the other.
+        if (strtoupper((string) $platform) === 'WEB') {
+            $user->web_device_token = $device_token;
+        } else {
+            $user->device_token = $device_token;
+        }
         $user->save();
 
         return $user;

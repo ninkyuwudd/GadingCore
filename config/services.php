@@ -3,6 +3,9 @@
 return [
 
     'notification' => ['url' => env('NOTIFICATION_URL')],
+    // Path to the Firebase service account JSON, used to send push
+    // notifications directly via FCM when NOTIFICATION_URL is empty.
+    'fcm' => ['credentials' => env('FIREBASE_CREDENTIALS')],
     'fonnte' => [
         'token' => env('FONNTE_TOKEN'),
     ],
