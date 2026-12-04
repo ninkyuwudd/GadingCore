@@ -10,6 +10,9 @@ use App\UseCases\User as UserService;
 use App\Validators\UserValidator;
 use App\Constants\Role;
 use App\Entities\User;
+use App\UseCases\UserImport;
+use Illuminate\Support\Facades\Validator;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Exception;
 
 class UserController extends Controller
@@ -191,6 +194,58 @@ class UserController extends Controller
             return $this->error(trans('messages.validation_error'), $e->getMessageBag(), 400);
         } catch (\Exception $e) {
             return $this->error(trans('messages.internal_error'), $e->getMessage(), 500);
+        }
+    }
+
+    private function canImportUsers(): bool
+    {
+        $user = auth()->user();
+        return $user->type === Role::TYPE_SUPER_ADMIN || $user->roles->contains(function ($role) {
+            $menus = json_decode($role->access_menus ?? '[]', true) ?: [];
+            return collect($menus)->contains(fn ($menu) => ($menu['name'] ?? '') === 'userSetting'
+                && in_array('ADD', $menu['actions'] ?? [], true));
+        });
+    }
+
+    // GET /v1/admin/user/import-template
+    public function importTemplate(UserImport $importer)
+    {
+        if (!$this->canImportUsers()) {
+            return $this->error('Tidak memiliki hak untuk mengimpor pengguna', [], 403);
+        }
+        $book = $importer->template();
+
+        return response()->streamDownload(function () use ($book) {
+            (new Xlsx($book))->save('php://output');
+            $book->disconnectWorksheets();
+        }, 'template-impor-pengguna.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    // POST /v1/admin/user/import (commit=0 only checks, commit=1 creates the valid rows)
+    public function import(Request $request, UserImport $importer)
+    {
+        if (!$this->canImportUsers()) {
+            return $this->error('Tidak memiliki hak untuk mengimpor pengguna', [], 403);
+        }
+        $validation = Validator::make($request->all(), [
+            'file' => 'required|file|mimes:xls,xlsx|max:5120',
+            'commit' => 'required|boolean',
+        ]);
+        if ($validation->fails()) {
+            return $this->error('File impor tidak valid', $validation->errors(), 422);
+        }
+
+        try {
+            @set_time_limit(300);
+            $result = $importer->run($request->file('file')->getRealPath(), $request->boolean('commit'), auth()->user());
+            return $this->success('Pemeriksaan impor selesai', $result);
+        } catch (\InvalidArgumentException $e) {
+            return $this->error($e->getMessage(), [], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return $this->error('Impor pengguna gagal diproses', [], 500);
         }
     }
 }

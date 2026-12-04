@@ -163,6 +163,9 @@ Route::middleware('jwt.auth')->group(function () {
             Route::get('', [UserController::class, 'index']);
             // GET /v1/admin/user/search
             Route::get('search', [UserController::class, 'simpleSearch']);
+            // Excel import of users (template with dropdowns + check/commit)
+            Route::get('import-template', [UserController::class, 'importTemplate']);
+            Route::post('import', [UserController::class, 'import']);
             // GET /v1/admin/user/{user_id}
             Route::get('{user_id}', [UserController::class, 'detail']);
             // POST /v1/admin/user

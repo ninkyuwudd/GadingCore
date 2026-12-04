@@ -108,6 +108,8 @@ class TechnicianLocationController extends Controller
             ->with('customer:id,name')
             ->whereIn('user_technician_id', $technicianIds)
             ->whereIn('status', [Status::ONGOING, Status::ONGOING2, Status::PROCESSING, Status::VALIDATING])
+            // Only bookings of the viewer's branches (a technician can belong to several).
+            ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds))
             ->orderByDesc('updated_at')
             ->get(['id', 'booking_code', 'status', 'user_technician_id', 'user_customer_id'])
             ->groupBy('user_technician_id');
