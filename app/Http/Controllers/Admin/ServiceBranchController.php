@@ -8,6 +8,7 @@ use App\Entities\Service;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\UseCases\Notification;
 
 class ServiceBranchController extends Controller
 {
@@ -18,7 +19,7 @@ class ServiceBranchController extends Controller
             'branch_id' => 'required|exists:branches,id',
             'reason' => 'required|string|max:1000',
         ]);
-        return DB::transaction(function () use ($data, $id) {
+        $result = DB::transaction(function () use ($data, $id) {
             $service = Service::whereKey($id)->lockForUpdate()->firstOrFail();
             abort_if($service->status === Status::PENDING, 422, 'Pilih cabang saat menerima booking.');
             abort_if(!DB::table('branches')->where('id', $data['branch_id'])->where('is_active', true)->exists(), 422, 'Cabang tidak aktif.');
@@ -34,9 +35,12 @@ class ServiceBranchController extends Controller
                 'to_branch_id' => $data['branch_id'], 'user_id' => auth()->id(),
                 'reason' => $data['reason'], 'created_at' => now(), 'updated_at' => now(),
             ]);
+            $previousBranchId = $service->branch_id;
             $service->branch_id = $data['branch_id'];
             $service->save();
-            return response()->json(['message' => 'Cabang berhasil diperbarui']);
+            return [$service, $previousBranchId];
         });
+        app(Notification::class)->serviceStatusChanged($result[0], auth()->id(), 'Perubahan Cabang', 'dialihkan ke cabang lain', [], [$result[1]]);
+        return response()->json(['message' => 'Cabang berhasil diperbarui']);
     }
 }
