@@ -1,33 +1,38 @@
 <?php
 namespace App\Http\Middleware;
 
-use Tymon\JWTAuth\Http\Middleware\BaseMiddleware;
-use Illuminate\Support\Facades\Request;
+use App\Traits\ResponseAPI;
+use Closure;
+use Illuminate\Http\Request;
+use Tymon\JWTAuth\Exceptions\TokenExpiredException;
+use Tymon\JWTAuth\Exceptions\TokenInvalidException;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class JwtVerify
 {
+    use ResponseAPI;
 
     /**
-     * Handle an incoming request.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Closure  $next
-     * @return mixed
+     * Reject requests without a valid token with HTTP 401, so the web and the
+     * mobile app recognise an expired or invalid session and return to login.
+     * (Previously these answered HTTP 200 with a status text.)
      */
-    public function handle(Request $request, \Closure $next)
+    public function handle(Request $request, Closure $next)
     {
         try {
             $user = JWTAuth::parseToken()->authenticate();
+        } catch (TokenExpiredException $e) {
+            return $this->error('Sesi telah berakhir. Silakan masuk kembali.', 'token_expired', 401);
+        } catch (TokenInvalidException $e) {
+            return $this->error('Sesi tidak valid. Silakan masuk kembali.', 'token_invalid', 401);
         } catch (\Exception $e) {
-            if ($e instanceof \Tymon\JWTAuth\Exceptions\TokenInvalidException){
-                return response()->json(['status' => 'Token is Invalid']);
-            } else if ($e instanceof \Tymon\JWTAuth\Exceptions\TokenExpiredException){
-                return response()->json(['status' => 'Token is Expired']);
-            } else {
-                return response()->json(['status' => 'Authorization Token not found']);
-            }
+            return $this->error('Silakan masuk terlebih dahulu.', 'token_not_found', 401);
         }
+
+        if (!$user) {
+            return $this->error('Akun tidak ditemukan. Silakan masuk kembali.', 'user_not_found', 401);
+        }
+
         return $next($request);
     }
 }

@@ -68,7 +68,9 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-Route::middleware('jwt.auth')->group(function () {
+// All app features require a verified account for customers (OTP). The /auth
+// routes above stay reachable so customers can request and enter the OTP.
+Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
     // grouping `/customer` prefix to all routes
     Route::prefix('customer')->group(function () {
         // GET /v1/customer/profile
@@ -117,6 +119,8 @@ Route::middleware('jwt.auth')->group(function () {
 
     Route::prefix('admin')->group(function() {
         Route::get('dashboard', [Admin\ServiceController::class, 'analytics']);
+        // GET /v1/admin/storage-usage (photo storage indicator, Super Admin)
+        Route::get('storage-usage', [Admin\StorageUsageController::class, 'index']);
         Route::get('performance', [Admin\PerformanceReportController::class, 'index']);
         Route::get('performance/export', [Admin\PerformanceReportController::class, 'export']);
         Route::get('advanced-analysis', [Admin\AdvancedReportController::class, 'index']);
@@ -224,6 +228,10 @@ Route::middleware('jwt.auth')->group(function () {
             Route::get('technician-locations', [Admin\TechnicianLocationController::class, 'index']);
             // GET /v1/admin/service/technician-locations/latest (one row per technician)
             Route::get('technician-locations/latest', [Admin\TechnicianLocationController::class, 'latestByTechnician']);
+            // POST /v1/admin/service/technician-locations/idle (technician app, on open, only when no job)
+            Route::post('technician-locations/idle', [Admin\TechnicianLocationController::class, 'storeIdle']);
+            // GET /v1/admin/service/map-overview (dashboard map: customers + idle technicians)
+            Route::get('map-overview', [Admin\TechnicianLocationController::class, 'mapOverview']);
             Route::get('export', [Admin\ServiceController::class, 'export']);
             Route::get('export-activity', [Admin\ServiceController::class, 'exportActivity']);
             // POST /v1/admin/service

@@ -5,6 +5,7 @@ namespace App\Http;
 use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use App\Http\Middleware\EnsureEmailsVerifiedCustom;
 use App\Http\Middleware\JwtVerify;
+use App\Http\Middleware\EnsureOtpVerified;
 
 class Kernel extends HttpKernel
 {
@@ -70,5 +71,6 @@ class Kernel extends HttpKernel
     protected $routeMiddleware = [
         'verifiedCustom' => EnsureEmailsVerifiedCustom::class,
         'jwt.auth' => JwtVerify::class,
+        'otp.verified' => EnsureOtpVerified::class,
     ];
 }

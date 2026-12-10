@@ -18,24 +18,31 @@ class ImageController extends Controller
     public function upload(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'file' => 'required|image|mimes:jpeg,png,gif,webp|max:10240',
+            // Accept large originals (same limit as nginx: 50 MB); every photo is
+            // shrunk and compressed below before it is stored.
+            'file' => 'required|image|mimes:jpeg,png,gif,webp|max:51200',
         ]);
         if ($validator->fails()) {
-            return $this->error('Foto tidak valid atau terlalu besar. Gunakan JPEG, PNG, GIF, atau WebP hingga 10 MB.', $validator->errors(), 422);
+            return $this->error('Foto tidak valid atau terlalu besar. Gunakan JPEG, PNG, GIF, atau WebP hingga 50 MB.', $validator->errors(), 422);
         }
 
         try {
+            // Decoding a large camera photo needs a lot of memory.
+            @ini_set('memory_limit', '512M');
             $image = $request->file('file');
             $extension = $image->guessExtension();
             $extension = $extension === 'jpeg' ? 'jpg' : $extension;
             $image_path = 'photos/' . Str::uuid() . '.' . $extension;
+            // Resize and compress every upload (web and app) so stored photos stay small.
+            $maxPx = max(320, (int) config('uploads.image_max_px', 1280));
+            $quality = min(100, max(10, (int) config('uploads.image_quality', 55)));
             $image_resize = Image::make($image->getRealPath());
             $image_resize->orientate();
-            $image_resize->resize(1600, 1600, function ($constraint) {
+            $image_resize->resize($maxPx, $maxPx, function ($constraint) {
                 $constraint->aspectRatio();
                 $constraint->upsize();
             });
-            if (!Storage::disk('public')->put($image_path, (string) $image_resize->encode($extension, 85))) {
+            if (!Storage::disk('public')->put($image_path, (string) $image_resize->encode($extension, $quality))) {
                 throw new RuntimeException('Unable to save uploaded image.');
             }
         } catch (Throwable $e) {

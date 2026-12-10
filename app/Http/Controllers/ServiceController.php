@@ -54,6 +54,17 @@ class ServiceController extends Controller
 
     public function customerBooking(Request $request)
     {
+        // A customer must complete their profile (name, phone, address)
+        // before ordering. The app shows a pop-up; this is the server guard.
+        $missing = $this->missingProfileFields(auth()->user());
+        if (!empty($missing)) {
+            return $this->error(
+                'Lengkapi profil Anda (termasuk alamat) sebelum membuat pesanan.',
+                ['profile_incomplete' => true, 'missing' => $missing],
+                422
+            );
+        }
+
         try {
             $this->validator->with($request->all())->passesOrFail('customer_booking');
 
@@ -75,6 +86,21 @@ class ServiceController extends Controller
         } catch (\Exception $e) {
             return $this->error(trans('messages.internal_error'), $e->getMessage(), 500);
         }
+    }
+
+    private function missingProfileFields($user): array
+    {
+        $profile = $user->profile;
+        $required = [
+            'full_name' => $profile->full_name ?? null,
+            'mobile_number' => $user->mobile_number ?? null,
+            'address_detail' => $profile->address_detail ?? null,
+            'address_province' => $profile->address_province ?? null,
+            'address_city' => $profile->address_city ?? null,
+            'address_district' => $profile->address_district ?? null,
+        ];
+
+        return array_keys(array_filter($required, fn ($value) => trim((string) $value) === ''));
     }
 
     public function customerUpdateBooking(Request $request, string $service_id)

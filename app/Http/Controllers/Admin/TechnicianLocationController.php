@@ -7,6 +7,7 @@ use App\Constants\Status;
 use App\Entities\LocationTrackingLog;
 use App\Entities\Service;
 use App\Entities\User;
+use App\Entities\UserCustomer;
 use App\Http\Controllers\Controller;
 use App\Traits\ResponseAPI;
 use Illuminate\Http\Request;
@@ -80,29 +81,7 @@ class TechnicianLocationController extends Controller
             ->get(['id', 'name', 'mobile_number', 'is_active']);
         $technicianIds = $technicians->pluck('id')->all();
 
-        // Latest log per technician: a row for which no later row exists.
-        $latestLogs = LocationTrackingLog::query()
-            ->whereIn('user_id', $technicianIds)
-            ->whereNotNull('recorded_at')
-            ->whereNotNull('geo_latitude')
-            ->whereNotNull('geo_longitude')
-            ->whereNotExists(function ($query) {
-                $query->selectRaw('1')->from('location_tracking_logs as later_location')
-                    ->whereColumn('later_location.user_id', 'location_tracking_logs.user_id')
-                    ->whereNotNull('later_location.recorded_at')
-                    ->whereNotNull('later_location.geo_latitude')
-                    ->whereNotNull('later_location.geo_longitude')
-                    ->where(function ($query) {
-                        $query->whereColumn('later_location.recorded_at', '>', 'location_tracking_logs.recorded_at')
-                            ->orWhere(function ($query) {
-                                $query->whereColumn('later_location.recorded_at', 'location_tracking_logs.recorded_at')
-                                    ->whereColumn('later_location.id', '>', 'location_tracking_logs.id');
-                            });
-                    });
-            })
-            ->with('service:id,booking_code')
-            ->get()
-            ->keyBy('user_id');
+        $latestLogs = $this->latestLogsFor($technicianIds);
 
         $activeServices = Service::query()
             ->with('customer:id,name')
@@ -138,5 +117,220 @@ class TechnicianLocationController extends Controller
         })->values();
 
         return $this->success(trans('messages.success'), ['technicians' => $technicianLocations]);
+    }
+
+    /**
+     * Statuses in which the assigned technician counts as "busy": from the
+     * moment a technician is assigned until the work is done. Waiting for
+     * customer approval (VALIDATING) no longer keeps the technician busy.
+     */
+    private const BUSY_STATUSES = [Status::ACCEPTED, Status::ONGOING, Status::ONGOING2, Status::PROCESSING];
+
+    /**
+     * POST /v1/admin/service/technician-locations/idle
+     * Sent by the technician app when it is opened. The position is stored
+     * only when the technician has no job; while busy nothing is stored
+     * (the map shows the customer instead).
+     */
+    public function storeIdle(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless($user->type === Role::TYPE_TECH, 403);
+        $request->validate([
+            'geo_latitude' => 'required|numeric|between:-90,90',
+            'geo_longitude' => 'required|numeric|between:-180,180',
+            'accuracy_meters' => 'nullable|numeric|min:0',
+        ]);
+
+        $busy = Service::query()
+            ->where('user_technician_id', $user->id)
+            ->whereIn('status', self::BUSY_STATUSES)
+            ->exists();
+        if ($busy) {
+            return $this->success(trans('messages.success'), ['stored' => false, 'reason' => 'busy']);
+        }
+
+        LocationTrackingLog::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $user->id,
+            'service_id' => null,
+            'service_status' => Status::UNDEFINED,
+            'location' => 'Teknisi tidak bertugas',
+            'geo_latitude' => $request->input('geo_latitude'),
+            'geo_longitude' => $request->input('geo_longitude'),
+            'accuracy_meters' => $request->input('accuracy_meters'),
+            'recorded_at' => now()->format('Y-m-d H:i:s.u'),
+        ]);
+        // Keep the technician's own "last position" in step, as logGeoLocation does.
+        $user->technician()->first()?->forceFill([
+            'location' => 'Teknisi tidak bertugas',
+            'geo_latitude' => $request->input('geo_latitude'),
+            'geo_longitude' => $request->input('geo_longitude'),
+        ])->save();
+
+        return $this->success(trans('messages.success'), ['stored' => true]);
+    }
+
+    /**
+     * GET /v1/admin/service/map-overview?branch_id=
+     * Dashboard map: customers as triangles coloured by their booking state,
+     * plus technicians (black circles) only while they have no job.
+     *   green  = no active booking (new, finished, rejected, canceled)
+     *   red    = booking requested, no technician assigned yet
+     *   blue   = technician assigned / on the way / working
+     *   yellow = waiting for the customer's approval
+     * A customer with several bookings gets the most urgent colour
+     * (red > yellow > blue > green).
+     */
+    public function mapOverview(Request $request)
+    {
+        $request->validate(['branch_id' => 'nullable|exists:branches,id']);
+        $user = auth()->user();
+        abort_unless(in_array($user->type, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN, Role::TYPE_HEAD_TECH], true), 403);
+
+        $branchId = $request->input('branch_id');
+        $branchIds = null;
+        if ($user->type !== Role::TYPE_SUPER_ADMIN) {
+            $branchIds = $user->branches->pluck('id')->all();
+            abort_if($branchId && !in_array($branchId, $branchIds, true), 403);
+        }
+        if ($branchId) $branchIds = [$branchId];
+
+        // Open bookings (anything not finished / rejected / canceled).
+        $openServices = Service::query()
+            ->whereIn('status', [Status::PENDING, Status::ACCEPTED, Status::ONGOING, Status::ONGOING2, Status::PROCESSING, Status::VALIDATING])
+            ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds))
+            ->orderByDesc('updated_at')
+            ->get(['id', 'booking_code', 'status', 'user_technician_id', 'user_customer_id']);
+
+        // Customers of the branch(es), plus anyone with an open booking there.
+        $customers = User::query()
+            ->where('type', Role::TYPE_CUSTOMER)
+            ->when($branchIds !== null, fn ($q) => $q->where(function ($q) use ($branchIds, $openServices) {
+                $q->whereHas('branches', fn ($b) => $b->whereIn('branches.id', $branchIds))
+                    ->orWhereIn('id', $openServices->pluck('user_customer_id')->filter()->unique()->values());
+            }))
+            ->with(['customer:user_id,geo_latitude,geo_longitude', 'profile:user_id,full_name,address_detail,address_city'])
+            ->get(['id', 'name', 'mobile_number']);
+
+        $rank = ['red' => 4, 'yellow' => 3, 'blue' => 2, 'green' => 1];
+        $servicesByCustomer = $openServices->groupBy('user_customer_id');
+        $technicianNames = User::query()
+            ->whereIn('id', $openServices->pluck('user_technician_id')->filter()->unique()->values())
+            ->pluck('name', 'id');
+
+        $customerSummary = ['green' => 0, 'red' => 0, 'blue' => 0, 'yellow' => 0, 'without_location' => 0];
+        $customerMarkers = [];
+        foreach ($customers as $customer) {
+            $color = 'green';
+            $services = [];
+            foreach ($servicesByCustomer->get($customer->id, collect()) as $service) {
+                $serviceColor = $this->colorForService($service);
+                if ($rank[$serviceColor] > $rank[$color]) $color = $serviceColor;
+                $services[] = [
+                    'service_id' => $service->id,
+                    'booking_code' => $service->booking_code,
+                    'status' => Status::$labels[$service->status] ?? 'undefined',
+                    'color' => $serviceColor,
+                    'technician_name' => $technicianNames->get($service->user_technician_id),
+                ];
+            }
+            $customerSummary[$color]++;
+
+            $lat = $customer->customer?->geo_latitude;
+            $lng = $customer->customer?->geo_longitude;
+            if ($lat === null || $lng === null || ((float) $lat === 0.0 && (float) $lng === 0.0)) {
+                $customerSummary['without_location']++;
+                continue;
+            }
+            $customerMarkers[] = [
+                'customer_id' => $customer->id,
+                'name' => $customer->profile?->full_name ?: $customer->name,
+                'mobile_number' => $customer->mobile_number,
+                'address' => trim(($customer->profile?->address_detail ?? '') . ', ' . ($customer->profile?->address_city ?? ''), ', '),
+                'latitude' => (float) $lat,
+                'longitude' => (float) $lng,
+                'color' => $color,
+                'services' => $services,
+            ];
+        }
+
+        // Technicians: black circle at the last known position, only when idle.
+        $technicians = User::query()
+            ->where('type', Role::TYPE_TECH)
+            ->where('is_active', 1)
+            ->when($branchIds !== null, fn ($q) => $q->whereHas('branches', fn ($b) => $b->whereIn('branches.id', $branchIds)))
+            ->orderBy('name')
+            ->get(['id', 'name', 'mobile_number']);
+        $busyIds = Service::query()
+            ->whereIn('user_technician_id', $technicians->pluck('id'))
+            ->whereIn('status', self::BUSY_STATUSES)
+            ->pluck('user_technician_id')->unique()->flip();
+        $latestLogs = $this->latestLogsFor($technicians->pluck('id')->all());
+
+        $technicianSummary = ['total' => $technicians->count(), 'busy' => 0, 'idle' => 0, 'idle_without_location' => 0];
+        $technicianMarkers = [];
+        foreach ($technicians as $technician) {
+            if ($busyIds->has($technician->id)) {
+                $technicianSummary['busy']++;
+                continue;
+            }
+            $technicianSummary['idle']++;
+            $log = $latestLogs->get($technician->id);
+            if (!$log) {
+                $technicianSummary['idle_without_location']++;
+                continue;
+            }
+            $technicianMarkers[] = [
+                'technician_id' => $technician->id,
+                'name' => $technician->name,
+                'mobile_number' => $technician->mobile_number,
+                'latitude' => (float) $log->geo_latitude,
+                'longitude' => (float) $log->geo_longitude,
+                'recorded_at' => \Carbon\Carbon::parse($log->recorded_at)->toIso8601String(),
+            ];
+        }
+
+        return $this->success(trans('messages.success'), [
+            'customers' => $customerMarkers,
+            'technicians' => $technicianMarkers,
+            'summary' => ['customers' => $customerSummary, 'technicians' => $technicianSummary],
+        ]);
+    }
+
+    private function colorForService($service): string
+    {
+        $status = (int) $service->status;
+        if ($status === Status::PENDING) return 'red';
+        if ($status === Status::ACCEPTED && !$service->user_technician_id) return 'red';
+        if ($status === Status::VALIDATING) return 'yellow';
+        return 'blue';
+    }
+
+    /** Latest log per technician: a row for which no later row exists. */
+    private function latestLogsFor(array $technicianIds)
+    {
+        return LocationTrackingLog::query()
+            ->whereIn('user_id', $technicianIds)
+            ->whereNotNull('recorded_at')
+            ->whereNotNull('geo_latitude')
+            ->whereNotNull('geo_longitude')
+            ->whereNotExists(function ($query) {
+                $query->selectRaw('1')->from('location_tracking_logs as later_location')
+                    ->whereColumn('later_location.user_id', 'location_tracking_logs.user_id')
+                    ->whereNotNull('later_location.recorded_at')
+                    ->whereNotNull('later_location.geo_latitude')
+                    ->whereNotNull('later_location.geo_longitude')
+                    ->where(function ($query) {
+                        $query->whereColumn('later_location.recorded_at', '>', 'location_tracking_logs.recorded_at')
+                            ->orWhere(function ($query) {
+                                $query->whereColumn('later_location.recorded_at', 'location_tracking_logs.recorded_at')
+                                    ->whereColumn('later_location.id', '>', 'location_tracking_logs.id');
+                            });
+                    });
+            })
+            ->with('service:id,booking_code')
+            ->get()
+            ->keyBy('user_id');
     }
 }
