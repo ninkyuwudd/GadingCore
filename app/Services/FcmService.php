@@ -89,7 +89,7 @@ class FcmService
         $status = $response->json('error.status');
         $errorCode = collect($response->json('error.details') ?? [])->pluck('errorCode')->filter()->first();
         // The app was uninstalled or the token expired: stop sending to it.
-        if ($response->status() === 404 || $status === 'NOT_FOUND' || $errorCode === 'UNREGISTERED') {
+        if ($errorCode === 'UNREGISTERED') {
             DB::table('users')->where('device_token', $token)->update(['device_token' => null]);
             DB::table('users')->where('web_device_token', $token)->update(['web_device_token' => null]);
             return;

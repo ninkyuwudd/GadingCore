@@ -41,11 +41,14 @@ class Branch
         $branches = [];
         if (!empty($city_id)) {
             $branches = $this->branchRepo->getByCityID($city_id);
-        } elseif (!empty($city)) {
-            $branches = $this->branchRepo->getByCityName($city);
+        }
+        if ((!$branches || $branches->isEmpty()) && !empty($city)) {
+            $branches = !empty($params['coverage_only'])
+                ? $this->branchRepo->getByCityNameExact($city)
+                : $this->branchRepo->getByCityName($city);
         }
 
-        if (empty($branches) || $branches->isEmpty()) {
+        if ((empty($branches) || $branches->isEmpty()) && empty($params['coverage_only'])) {
             $branches = $this->branchRepo->findWhere(['is_active' => true]);
         }
 

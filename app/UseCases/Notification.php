@@ -569,7 +569,7 @@ class Notification {
             }
             if ($push) $this->send($push);
         } catch (\Throwable $e) {
-            \Log::warning('Gagal membuat notifikasi status service', ['exception' => get_class($e)]);
+            \Log::warning('Gagal membuat notifikasi status service', ['exception' => get_class($e), 'message' => $e->getMessage()]);
         }
     }
 

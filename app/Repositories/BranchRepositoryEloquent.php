@@ -123,6 +123,13 @@ class BranchRepositoryEloquent extends BaseRepository implements BranchRepositor
         })->get();
     }
 
+    public function getByCityNameExact(string $city_name)
+    {
+        return $this->model->where('is_active', true)->whereHas('cities', function ($query) use ($city_name) {
+            $query->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($city_name))]);
+        })->get();
+    }
+
     public function GetWithCity(string $id = ''): Collection
     {
         $records = $this->model->select('branches.id', 'branches.name', 'cities.id as city_id', 'cities.name as city_name', 'cities.latitude', 'cities.longitude')

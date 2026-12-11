@@ -63,7 +63,8 @@ class BranchController extends Controller
 
             $params = [
                 'city_id' => $city_id,
-                'city' => $city
+                'city' => $city,
+                'coverage_only' => $request->boolean('coverage_only'),
             ];
 
             $branches = $this->branchUC->getByCity($params);
