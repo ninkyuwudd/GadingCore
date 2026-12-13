@@ -175,7 +175,12 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
                 if (!empty($data['include_unassigned_pending'])) {
                     $query->orWhere(function ($q) use ($data) {
                         $q->whereNull('services.branch_id')->where('services.status', Status::PENDING)
-                          ->whereHas('customer.branches', fn ($b) => $b->whereIn('branches.id', $data['branches']));
+                          ->where(function ($q) use ($data) {
+                              $q->whereHas('customer.branches', fn ($b) => $b->whereIn('branches.id', $data['branches']))
+                                // Customer chose no branch (none in their city):
+                                // every branch admin sees the request.
+                                ->orWhereDoesntHave('customer.branches');
+                          });
                     });
                 }
             });

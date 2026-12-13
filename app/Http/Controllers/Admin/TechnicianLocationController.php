@@ -120,11 +120,11 @@ class TechnicianLocationController extends Controller
     }
 
     /**
-     * Statuses in which the assigned technician counts as "busy": from the
-     * moment a technician is assigned until the work is done. Waiting for
-     * customer approval (VALIDATING) no longer keeps the technician busy.
+     * Statuses in which the assigned technician counts as "busy" (hidden on
+     * the map, no location stored): from the moment a technician is assigned
+     * until the customer approves the work.
      */
-    private const BUSY_STATUSES = [Status::ACCEPTED, Status::ONGOING, Status::ONGOING2, Status::PROCESSING];
+    private const BUSY_STATUSES = [Status::ACCEPTED, Status::ONGOING, Status::ONGOING2, Status::PROCESSING, Status::VALIDATING];
 
     /**
      * POST /v1/admin/service/technician-locations/idle
@@ -179,8 +179,8 @@ class TechnicianLocationController extends Controller
      *   red    = booking requested, no technician assigned yet
      *   blue   = technician assigned / on the way / working
      *   yellow = waiting for the customer's approval
-     * A customer with several bookings gets the most urgent colour
-     * (red > yellow > blue > green).
+     * A customer with several bookings gets the most urgent colour, so a new
+     * request is never hidden (red > yellow > blue > green).
      */
     public function mapOverview(Request $request)
     {

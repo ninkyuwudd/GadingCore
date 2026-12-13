@@ -73,7 +73,9 @@ class UserValidator extends LaravelValidator
             'address_province_id' => 'required|integer',
             'address_district_id' => 'required|integer',
             'address_village_id' => 'required|integer',
-            'branch_id' => 'required|string|exists:branches,id',
+            // Optional: a customer's city may have no branch. The admin picks
+            // the branch when accepting the booking.
+            'branch_id' => 'nullable|string|exists:branches,id',
             'geo_latitude' => 'required|decimal:3,10',
             'geo_longitude' => 'required|decimal:3,10',
         ],
