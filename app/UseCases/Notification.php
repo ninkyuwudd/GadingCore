@@ -546,10 +546,15 @@ class Notification {
                 ? collect([$service->branch_id])
                 : ($customer ? $customer->branches->pluck('id') : collect());
             $branchIds = $branchIds->merge($additionalBranchIds)->filter()->unique();
+            // A customer may have no branch (none in their city): then every
+            // admin is told, matching who can see such a request.
+            $branchAdmins = $branchIds->isEmpty()
+                ? \App\Entities\User::query()->where('type', Role::TYPE_ADMIN)->where('is_active', true)->get()
+                : $this->userRepo->findUserByBranchesAndType($branchIds, Role::TYPE_ADMIN);
             $recipients = $this->userRepo->findWhereIn('id', array_values(array_filter([
                 $service->user_customer_id, $service->user_admin_id, $service->user_head_technician_id, $service->user_technician_id,
                 ...$additionalUserIds,
-            ])))->merge($this->userRepo->findUserByBranchesAndType($branchIds, Role::TYPE_ADMIN))
+            ])))->merge($branchAdmins)
                 ->merge($this->userRepo->findUserByBranchesAndType($branchIds, Role::TYPE_HEAD_TECH))
                 ->filter(fn ($user) => $user && $user->is_active && $user->id !== $fromUserId)->unique('id');
             $body = 'Pemesanan ' . $service->booking_code . ' telah ' . $action . '.';

@@ -121,10 +121,16 @@ class TechnicianLocationController extends Controller
 
     /**
      * Statuses in which the assigned technician counts as "busy" (hidden on
-     * the map, no location stored): from the moment a technician is assigned
-     * until the customer approves the work.
+     * the map, no location stored): from arriving and starting the work until
+     * the customer approves it.
      */
-    private const BUSY_STATUSES = [Status::ACCEPTED, Status::ONGOING, Status::ONGOING2, Status::PROCESSING, Status::VALIDATING];
+    private const BUSY_STATUSES = [Status::PROCESSING, Status::VALIDATING];
+
+    /**
+     * Assigned but not yet arrived: the technician stays on the map as an
+     * orange circle and keeps sending location.
+     */
+    private const ASSIGNED_STATUSES = [Status::ACCEPTED, Status::ONGOING, Status::ONGOING2];
 
     /**
      * POST /v1/admin/service/technician-locations/idle
@@ -176,9 +182,11 @@ class TechnicianLocationController extends Controller
      * Dashboard map: customers as triangles coloured by their booking state,
      * plus technicians (black circles) only while they have no job.
      *   green  = no active booking (new, finished, rejected, canceled)
-     *   red    = booking requested, no technician assigned yet
-     *   blue   = technician assigned / on the way / working
-     *   yellow = waiting for the customer's approval
+     *   red    = ordered, accepted, technician assigned / on the way
+     *   blue   = technician on site, work in progress
+     *   yellow = work done, waiting for the customer's approval
+     * Technicians: black = no job, orange = assigned but not yet on site,
+     * hidden while working or waiting for approval.
      * A customer with several bookings gets the most urgent colour, so a new
      * request is never hidden (red > yellow > blue > green).
      */
@@ -255,7 +263,8 @@ class TechnicianLocationController extends Controller
             ];
         }
 
-        // Technicians: black circle at the last known position, only when idle.
+        // Technicians: circle at the last known position, black when idle,
+        // orange when assigned but not yet on site; hidden while busy.
         $technicians = User::query()
             ->where('type', Role::TYPE_TECH)
             ->where('is_active', 1)
@@ -266,16 +275,22 @@ class TechnicianLocationController extends Controller
             ->whereIn('user_technician_id', $technicians->pluck('id'))
             ->whereIn('status', self::BUSY_STATUSES)
             ->pluck('user_technician_id')->unique()->flip();
+        $assignedServices = Service::query()
+            ->whereIn('user_technician_id', $technicians->pluck('id'))
+            ->whereIn('status', self::ASSIGNED_STATUSES)
+            ->get(['booking_code', 'user_technician_id'])
+            ->groupBy('user_technician_id');
         $latestLogs = $this->latestLogsFor($technicians->pluck('id')->all());
 
-        $technicianSummary = ['total' => $technicians->count(), 'busy' => 0, 'idle' => 0, 'idle_without_location' => 0];
+        $technicianSummary = ['total' => $technicians->count(), 'busy' => 0, 'assigned' => 0, 'idle' => 0, 'idle_without_location' => 0];
         $technicianMarkers = [];
         foreach ($technicians as $technician) {
             if ($busyIds->has($technician->id)) {
                 $technicianSummary['busy']++;
                 continue;
             }
-            $technicianSummary['idle']++;
+            $assigned = $assignedServices->get($technician->id);
+            $technicianSummary[$assigned ? 'assigned' : 'idle']++;
             $log = $latestLogs->get($technician->id);
             if (!$log) {
                 $technicianSummary['idle_without_location']++;
@@ -284,6 +299,8 @@ class TechnicianLocationController extends Controller
             $technicianMarkers[] = [
                 'technician_id' => $technician->id,
                 'name' => $technician->name,
+                'status' => $assigned ? 'assigned' : 'idle',
+                'booking_codes' => $assigned ? $assigned->pluck('booking_code')->values() : [],
                 'mobile_number' => $technician->mobile_number,
                 'latitude' => (float) $log->geo_latitude,
                 'longitude' => (float) $log->geo_longitude,
@@ -301,10 +318,9 @@ class TechnicianLocationController extends Controller
     private function colorForService($service): string
     {
         $status = (int) $service->status;
-        if ($status === Status::PENDING) return 'red';
-        if ($status === Status::ACCEPTED && !$service->user_technician_id) return 'red';
+        if ($status === Status::PROCESSING) return 'blue';
         if ($status === Status::VALIDATING) return 'yellow';
-        return 'blue';
+        return 'red'; // ordered, accepted, assigned / on the way
     }
 
     /** Latest log per technician: a row for which no later row exists. */
