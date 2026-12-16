@@ -139,6 +139,54 @@ class MachineScanController extends Controller
         ]);
     }
 
+    /**
+     * Link to the printable page for several labels at once (one, selected or
+     * all of the customer's machines): GET machine/label-link?ids=a,b or ?all=1
+     */
+    public function labelsLink(Request $request)
+    {
+        $user = auth()->user();
+        $query = Machine::query()->whereNotNull('qr_code');
+        if ($request->boolean('all')) {
+            $query->where('user_id', $user->id);
+        } else {
+            $ids = array_values(array_filter(explode(',', (string) $request->query('ids', ''))));
+            if (!$ids) {
+                return $this->error('Pilih minimal satu mesin.', [], 422);
+            }
+            $query->whereIn('id', $ids);
+            if (!in_array($user->type, self::STAFF, true)) {
+                $query->where('user_id', $user->id);
+            }
+        }
+        $ids = $query->orderBy('created_at')->limit(100)->pluck('id')->all();
+        if (!$ids) {
+            return $this->error('Tidak ada mesin dengan QR untuk dicetak. Lengkapi nomor serinya dulu.', [], 422);
+        }
+        $signed = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'machine-labels.public', now()->addDays(7), ['ids' => implode(',', $ids)], false
+        );
+        return $this->success(trans('messages.success'), [
+            'url' => rtrim(config('app.web_url'), '/') . '/labels?' . parse_url($signed, PHP_URL_QUERY),
+            'count' => count($ids),
+        ]);
+    }
+
+    /** Public, signed: the data of several labels (no owner details). */
+    public function publicLabels(Request $request)
+    {
+        $ids = array_values(array_filter(explode(',', (string) $request->query('ids', ''))));
+        $machines = Machine::query()->with('masterMachine:id,code,name')
+            ->whereIn('id', array_slice($ids, 0, 100))->whereNotNull('qr_code')->orderBy('created_at')->get();
+        return $this->success(trans('messages.success'), ['labels' => $machines->map(fn ($m) => [
+            'machine_id' => $m->id,
+            'name' => $m->masterMachine?->name ?? $m->name,
+            'code' => $m->masterMachine?->code,
+            'serial_number' => $m->serial_number,
+            'qr_code' => $m->qr_code,
+        ])->values()]);
+    }
+
     /** Public, signed: the data of one label (no owner details). */
     public function publicLabel(string $id)
     {

@@ -38,6 +38,8 @@ Route::get('branch/by-city', [BranchController::class, 'getByCity']);
 // Printable machine label opened from the customer app (signed link, 7 days)
 Route::get('public/machine-label/{id}', [MachineScanController::class, 'publicLabel'])
     ->whereUuid('id')->middleware(['signed:relative', 'throttle:60,1'])->name('machine-label.public');
+Route::get('public/machine-labels', [MachineScanController::class, 'publicLabels'])
+    ->middleware(['signed:relative', 'throttle:60,1'])->name('machine-labels.public');
 Route::prefix('master')->group(function () {
     Route::get('city', [ MasterDataController::class, 'getCities']);
     Route::get('mst_machine', [ MasterDataController::class, 'getMstMachines']);
@@ -85,6 +87,7 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
     // Machine QR stickers: scan + service history of one unit
     Route::get('machine-scan', [MachineScanController::class, 'scan']);
     Route::get('machine/{id}/history', [MachineScanController::class, 'history'])->whereUuid('id');
+    Route::get('machine/label-link', [MachineScanController::class, 'labelsLink']);
     Route::get('machine/{id}/label-link', [MachineScanController::class, 'labelLink'])->whereUuid('id');
     // grouping `/customer` prefix to all routes
     Route::prefix('customer')->group(function () {
