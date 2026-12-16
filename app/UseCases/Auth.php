@@ -24,12 +24,27 @@ class Auth
     public function login($request)
     {
 
-        $credentials = array(
-            'email' => $request['username'],
-            'password' => $request['password']
-        );
+        // Log in with e-mail, or with the WhatsApp number (customers activated
+        // on site may have no e-mail). 0812…, 62812… and +62812… are the same.
+        $username = trim((string) $request['username']);
+        $token = null;
+        if (filter_var($username, FILTER_VALIDATE_EMAIL)) {
+            $token = auth()->attempt(['email' => $username, 'password' => $request['password']]);
+        } else {
+            $phone = preg_replace('/[\s()\-]/', '', $username);
+            if (str_starts_with($phone, '+62')) $phone = '0' . substr($phone, 3);
+            elseif (str_starts_with($phone, '62')) $phone = '0' . substr($phone, 2);
+            if (preg_match('/^08[0-9]{6,13}$/', $phone)) {
+                $rest = substr($phone, 1);
+                foreach ([$phone, '62' . $rest, '+62' . $rest] as $variant) {
+                    if ($token = auth()->attempt(['mobile_number' => $variant, 'password' => $request['password']])) {
+                        break;
+                    }
+                }
+            }
+        }
 
-        if (!$token = auth()->attempt($credentials)) {
+        if (!$token) {
             return null;
         }
         $user = auth()->user();

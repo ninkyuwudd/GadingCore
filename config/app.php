@@ -57,6 +57,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Admin web app (used for links such as the printable machine label).
+    'web_url' => env('WEB_URL', 'https://gadingmurni.grafikapro.id'),
+
     'asset_url' => env('ASSET_URL'),
 
     /*

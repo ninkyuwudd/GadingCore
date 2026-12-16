@@ -106,17 +106,7 @@ class CustomerRepositoryEloquent extends BaseRepository implements CustomerRepos
                 'address_postal_code' => $data['address_postal_code'] ?? null,
             ]);
 
-            if (!empty($data['machines'])) {
-                foreach ($data['machines'] as $machineItem) {
-                    Machine::create([
-                        'id' => Str::uuid(),
-                        'serial_number' => $item['serial_number'],
-                        'purchased_date' => $item['purchased_date'],
-                        'user_id' => $item->id,
-                        'master_machine_id' => $machineItem['master_machine_id']
-                    ]);
-                }
-            }
+            $this->syncMachines($item, $data['machines'] ?? []);
 
             $item->assignRole('customer');
 
@@ -162,19 +152,7 @@ class CustomerRepositoryEloquent extends BaseRepository implements CustomerRepos
                 'address_postal_code' => $data['address_postal_code'] ?? null,
             ]);
 
-            $item->machines()->delete();
-
-            if (!empty($data['machines'])) {
-                foreach ($data['machines'] as $machineItem) {
-                    Machine::create([
-                        'id' => Str::uuid(),
-                        'serial_number' => $item['serial_number'],
-                        'purchased_date' => $item['purchased_date'],
-                        'user_id' => $item->id,
-                        'master_machine_id' => $machineItem['master_machine_id']
-                    ]);
-                }
-            }
+            $this->syncMachines($item, $data['machines'] ?? [], true);
 
             $item->branches()->sync($data['branch_id']);
             DB::commit();
@@ -184,6 +162,40 @@ class CustomerRepositoryEloquent extends BaseRepository implements CustomerRepos
             DB::rollBack();
 
             throw $e;
+        }
+    }
+
+    /**
+     * Save the customer's machines from the admin form. Rows with an "id" are
+     * updated in place (keeps their QR and service history); rows without one
+     * are added. On update, machines left out of the form are removed unless
+     * they already have services.
+     */
+    private function syncMachines($user, array $machines, bool $removeMissing = false): void
+    {
+        $keptIds = [];
+        foreach ($machines as $row) {
+            $values = [
+                'master_machine_id' => $row['master_machine_id'] ?? null,
+                'serial_number' => $row['serial_number'] ?? null,
+                'purchased_date' => $row['purchased_date'] ?? null,
+            ];
+            $machine = !empty($row['id'])
+                ? Machine::query()->where('user_id', $user->id)->whereKey($row['id'])->first()
+                : null;
+            if ($machine) {
+                $machine->update($values);
+            } else {
+                $machine = Machine::create($values + ['id' => (string) Str::uuid(), 'user_id' => $user->id]);
+            }
+            $keptIds[] = $machine->id;
+        }
+
+        if ($removeMissing) {
+            Machine::query()->where('user_id', $user->id)
+                ->whereNotIn('id', $keptIds)
+                ->whereDoesntHave('services')
+                ->get()->each->delete();
         }
     }
 }

@@ -3,6 +3,8 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ActivationController;
+use App\Http\Controllers\MachineScanController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\MasterDataController;
@@ -33,6 +35,9 @@ Route::get('region/{level}', [RegionController::class, 'index']);
 Route::get('region/{level}/{code}', [RegionController::class, 'show']);
 // GET /v1/branch/by-city
 Route::get('branch/by-city', [BranchController::class, 'getByCity']);
+// Printable machine label opened from the customer app (signed link, 7 days)
+Route::get('public/machine-label/{id}', [MachineScanController::class, 'publicLabel'])
+    ->whereUuid('id')->middleware(['signed:relative', 'throttle:60,1'])->name('machine-label.public');
 Route::prefix('master')->group(function () {
     Route::get('city', [ MasterDataController::class, 'getCities']);
     Route::get('mst_machine', [ MasterDataController::class, 'getMstMachines']);
@@ -49,6 +54,12 @@ Route::prefix('auth')->group(function () {
     Route::post('forgot-password', [AuthController::class, 'requestResetPassword']);
     // POST /v1/auth/reset-password
     Route::post('reset-password', [AuthController::class, 'resetPassword']);
+    // Activation of a customer pre-registered by an admin (QR Aktivasi)
+    Route::middleware('throttle:20,1')->group(function () {
+        Route::get('activation/{code}', [ActivationController::class, 'show']);
+        Route::post('activation/{code}/otp', [ActivationController::class, 'requestOtp'])->middleware('throttle:5,10');
+        Route::post('activation/{code}/verify', [ActivationController::class, 'verify']);
+    });
     // POST /v1/auth/email/verify
     // Route::get('email/verify', [AuthController::class, 'verificationNotice'])
     //     ->name('verification.notice');
@@ -71,6 +82,10 @@ Route::prefix('auth')->group(function () {
 // All app features require a verified account for customers (OTP). The /auth
 // routes above stay reachable so customers can request and enter the OTP.
 Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
+    // Machine QR stickers: scan + service history of one unit
+    Route::get('machine-scan', [MachineScanController::class, 'scan']);
+    Route::get('machine/{id}/history', [MachineScanController::class, 'history'])->whereUuid('id');
+    Route::get('machine/{id}/label-link', [MachineScanController::class, 'labelLink'])->whereUuid('id');
     // grouping `/customer` prefix to all routes
     Route::prefix('customer')->group(function () {
         // GET /v1/customer/profile
@@ -257,8 +272,12 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
             Route::post('{service_id}/geo-location', [Admin\ServiceController::class, 'logGeoLocation']);
         });
 
+        Route::get('machine-labels', [Admin\CustomerActivationController::class, 'labels']);
         Route::prefix('customer')->group(function () {
             Route::get('', [Admin\CustomerController::class, 'index']);
+            Route::post('pre-register', [Admin\CustomerActivationController::class, 'preRegister']);
+            Route::get('{id}/activation', [Admin\CustomerActivationController::class, 'show'])->whereUuid('id');
+            Route::post('{id}/activation', [Admin\CustomerActivationController::class, 'regenerate'])->whereUuid('id');
             Route::get('export-master', [Admin\CustomerReportController::class, 'exportMaster']);
             Route::get('{id}/overview', [Admin\CustomerReportController::class, 'overview']);
             Route::get('{id}/export-profile', [Admin\CustomerReportController::class, 'export']);

@@ -63,6 +63,7 @@ class User extends Authenticatable implements JWTSubject, Transformable, MustVer
         'updated_by',
         'device_token',
         'web_device_token',
+        'is_activated',
     ];
 
     /**
@@ -85,6 +86,7 @@ class User extends Authenticatable implements JWTSubject, Transformable, MustVer
         'email_verified_at' => 'datetime',
         'is_otp_verified' => 'boolean',
         'is_default_password' => 'boolean',
+        'is_activated' => 'boolean',
         'password' => 'hashed',
     ];
 
@@ -101,6 +103,11 @@ class User extends Authenticatable implements JWTSubject, Transformable, MustVer
     public function customer()
     {
         return $this->hasOne(UserCustomer::class);
+    }
+
+    public function activations()
+    {
+        return $this->hasMany(CustomerActivation::class);
     }
 
     public function machines()

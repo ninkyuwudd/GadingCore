@@ -85,6 +85,8 @@ class CustomerController extends Controller
             }
 
             return $this->error(trans('messages.validation_error'), $e->getMessageBag(), 400);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->error($e->getMessage(), $e->errors(), 422);
         } catch (\Exception $e) {
             return $this->error(trans('messages.internal_error'), $e->getMessage(), 500);
         }
@@ -121,6 +123,8 @@ class CustomerController extends Controller
             }
 
             return $this->error(trans('messages.validation_error'), $e->getMessageBag(), 400);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->error($e->getMessage(), $e->errors(), 422);
         } catch (\Exception $e) {
             return $this->error(trans('messages.internal_error'), $e->getMessage(), 500);
         }
