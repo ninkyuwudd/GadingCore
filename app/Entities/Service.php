@@ -85,12 +85,12 @@ class Service extends Model implements Transformable
 
     public function machine()
     {
-        return $this->belongsTo(Machine::class, 'machine_id', 'id');
+        return $this->belongsTo(Machine::class, 'machine_id', 'id')->withTrashed();
     }
 
     public function branch()
     {
-        return $this->belongsTo(Branch::class, 'branch_id');
+        return $this->belongsTo(Branch::class, 'branch_id')->withTrashed();
     }
 
     public function reviews()
@@ -100,22 +100,22 @@ class Service extends Model implements Transformable
 
     public function customer()
     {
-        return $this->belongsTo(User::class, 'user_customer_id', 'id');
+        return $this->belongsTo(User::class, 'user_customer_id', 'id')->withTrashed();
     }
 
     public function technician()
     {
-        return $this->belongsTo(User::class, 'user_technician_id', 'id');
+        return $this->belongsTo(User::class, 'user_technician_id', 'id')->withTrashed();
     }
 
     public function ApprovedByUser()
     {
-        return $this->belongsTo(User::class, 'approved_by', 'id');
+        return $this->belongsTo(User::class, 'approved_by', 'id')->withTrashed();
     }
 
     public function AssignedByUser()
     {
-        return $this->belongsTo(User::class, 'assigned_by', 'id');
+        return $this->belongsTo(User::class, 'assigned_by', 'id')->withTrashed();
     }
 
     public function geoLocationLogs()

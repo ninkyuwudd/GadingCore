@@ -38,7 +38,7 @@ class LocationTrackingLog extends Model implements Transformable
 
     public function user()
     {
-        return $this->belongsTo(User::class, 'user_id', 'id');
+        return $this->belongsTo(User::class, 'user_id', 'id')->withTrashed();
     }
 
     public function getServiceStatusLabelAttribute()

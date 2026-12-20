@@ -73,7 +73,7 @@ class ServiceController extends Controller
             'to_created_date' => 'nullable|date_format:Y-m-d|after_or_equal:from_created_date',
         ]);
         $params = $request->only(['page', 'size', 'booking_code', 'customer_name', 'technician_name', 'status',
-            'from_booking_date', 'to_booking_date', 'from_created_date', 'to_created_date', 'user_customer_id', 'user_technician_id', 'service_type', 'branch_unknown', 'machine_id']);
+            'from_booking_date', 'to_booking_date', 'from_created_date', 'to_created_date', 'user_customer_id', 'user_technician_id', 'service_type', 'branch_unknown', 'machine_id', 'sort']);
         if ($user->type !== Role::TYPE_SUPER_ADMIN) unset($params['branch_unknown']);
         $params['status_filtered'] = in_array($user->type, [Role::TYPE_TECH, Role::TYPE_HEAD_TECH], true) ? [Status::PENDING] : [];
         $branchId = $request->input('branch_id');
@@ -222,6 +222,12 @@ class ServiceController extends Controller
         try {
             $this->validator->with($request->all())->passesOrFail(ValidatorInterface::RULE_CREATE);
 
+            // The customer's branch is part of the order number.
+            $customerHasBranch = \App\Entities\User::whereKey($request->input('user_customer_id'))->whereHas('branches')->exists();
+            if (!$customerHasBranch) {
+                return $this->error('Customer ini belum punya cabang. Isi cabangnya dulu di data customer.', [], 422);
+            }
+
             $service = $this->serviceUC->customerBooking($request->all(), auth()->user()->id);
             $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pemesanan Baru', 'dibuat');
 
@@ -286,9 +292,16 @@ class ServiceController extends Controller
             }
 
             $previousSchedule = $item->detail?->schedule_datetime;
+            // The app saves the data right before accepting a new booking; the
+            // acceptance then sends ONE notification that includes the schedule,
+            // so this save stays silent. Only for a booking not accepted yet.
+            $partOfAcceptance = $request->boolean('accepting')
+                && $item->status === Status::PENDING && !$item->branch_id;
             $service = $this->serviceUC->updateDataByAdmin($service_id, $request->all(), auth()->user()->id);
 
-            if ($request->schedule_datetime !== null &&
+            if ($partOfAcceptance) {
+                // no notification here (see above)
+            } elseif ($request->schedule_datetime !== null &&
                 strtotime($request->schedule_datetime) !== ($previousSchedule ? strtotime($previousSchedule) : false)
             ) {
                 $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Perubahan Jadwal', 'diubah jadwalnya');
@@ -320,7 +333,11 @@ class ServiceController extends Controller
     {
         $user = auth()->user();
         abort_unless(in_array($user->type, [Role::TYPE_SUPER_ADMIN, Role::TYPE_ADMIN], true), 403);
-        $data = $request->validate(['branch_id' => 'required|exists:branches,id']);
+        $data = $request->validate([
+            'branch_id' => 'required|exists:branches,id',
+            // Written once, on acceptance; shown to admin, technician and customer.
+            'note' => 'nullable|string|max:500',
+        ]);
         abort_unless(DB::table('branches')->where('id', $data['branch_id'])->where('is_active', true)->exists(), 422, 'Cabang tidak aktif.');
         if ($user->type !== Role::TYPE_SUPER_ADMIN) {
             abort_unless($user->branches->pluck('id')->contains($data['branch_id']), 403);
@@ -335,6 +352,16 @@ class ServiceController extends Controller
                     abort_unless($target->customer->branches->pluck('id')->intersect($user->branches->pluck('id'))->isNotEmpty(), 403);
                 }
                 $target->branch_id = $data['branch_id'];
+                // The order number carries the branch code; another branch
+                // than the customer's gives it that branch's next number.
+                $target->booking_code = \App\Support\BookingCode::forBranch($target->booking_code, \App\Entities\Branch::find($data['branch_id']));
+                $note = trim((string) ($data['note'] ?? ''));
+                if ($note !== '' && empty($target->admin_note)) {
+                    $target->admin_note = $note;
+                    $target->admin_note_by = $user->id;
+                    $target->admin_note_by_name = $user->name;
+                    $target->admin_note_at = now();
+                }
                 $target->save();
                 DB::table('service_branch_history')->insert(['service_id' => $target->id, 'from_branch_id' => null,
                     'to_branch_id' => $data['branch_id'], 'user_id' => $user->id, 'reason' => 'Penerimaan booking',
@@ -346,7 +373,14 @@ class ServiceController extends Controller
                 return $this->error(trans('messages.validation_error'), 'Service not found', 404);
             }
 
-            $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pemesanan Diterima', 'diterima');
+            // One notification for acceptance + schedule (the schedule may have
+            // been set in the same step, see updateData).
+            $action = 'diterima';
+            $schedule = \App\Entities\ServiceDetail::where('service_id', $service_id)->value('schedule_datetime');
+            if ($schedule) {
+                $action .= '. Jadwal service: ' . \Carbon\Carbon::parse($schedule)->locale('id')->translatedFormat('d F Y, H:i');
+            }
+            $this->notificationService->serviceStatusChanged($service, auth()->id(), 'Pemesanan Diterima', $action);
 
             $response = [
                 'service' => $service

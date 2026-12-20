@@ -132,6 +132,7 @@ class ActivationController extends Controller
         });
         Cache::forget($this->pendingKey($activation));
 
+        auth()->setTTL((int) config('jwt.mobile_ttl')); // app session, no auto logout
         $token = auth()->login($user);
         $role = $user->roles->first();
         if ($role) {

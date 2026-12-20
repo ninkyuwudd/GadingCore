@@ -100,6 +100,23 @@ class UserController extends Controller
                 throw new Exception(trans('messages.email_already_registered'));
             }
 
+            // Deactivating: the account can no longer log in or be assigned, so
+            // it must not leave running jobs behind.
+            if ($request->has('is_active') && !filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN)) {
+                if ($user_id === auth()->id()) {
+                    return $this->error('Akun yang sedang dipakai tidak bisa dinonaktifkan.', [], 422);
+                }
+                $open = \Illuminate\Support\Facades\DB::table('services')
+                    ->whereIn('status', [\App\Constants\Status::PENDING, \App\Constants\Status::ACCEPTED,
+                        \App\Constants\Status::ONGOING, \App\Constants\Status::ONGOING2,
+                        \App\Constants\Status::PROCESSING, \App\Constants\Status::VALIDATING])
+                    ->where(fn ($q) => $q->where('user_technician_id', $user_id)->orWhere('user_head_technician_id', $user_id))
+                    ->count();
+                if ($open) {
+                    return $this->error("Pengguna ini masih menangani {$open} pekerjaan yang belum selesai. Pindahkan pekerjaannya ke teknisi lain dulu.", [], 422);
+                }
+            }
+
             $user = $this->userUC->update($user_id, $request->all());
 
             $response = compact('user');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ReportOrder;
 use App\Constants\Role;
 use App\Constants\Status;
 use App\Http\Controllers\Controller;
@@ -53,10 +54,11 @@ class OperationsReportController extends Controller
         if (($filters['issue_category'] ?? null) === 'unclassified') $query->whereNull('c.issue_category');
         elseif (!empty($filters['issue_category'])) $query->where('c.issue_category', $filters['issue_category']);
         abort_if((clone $query)->count() > 5000, 422, 'Terlalu banyak order; persempit periode atau cabang.');
-        return $query->orderByDesc('s.created_at')->orderBy('s.id')->get([
+        // Report order: branch A–Z, then oldest first.
+        return ReportOrder::sort($query->get([
             's.id', 's.booking_code', 's.created_at', 'b.name as branch', 'customer.name as customer',
             'm.name as machine', 'm.serial_number', 'd.problem', 'd.description', 'c.issue_category', 'c.action_category',
-        ])->map(fn ($r) => (array) $r);
+        ])->map(fn ($r) => (array) $r), 'branch', 'created_at');
     }
 
     private function activityRows(array $filters)
@@ -117,7 +119,7 @@ class OperationsReportController extends Controller
             }
         }
         abort_if($rows->count() > 5000, 422, 'Terlalu banyak aktivitas; persempit periode.');
-        return $rows->sortByDesc(fn ($r) => $r['time'].' '.$r['id'])->values();
+        return ReportOrder::sort($rows, 'branch', 'time');
     }
 
     public function index(Request $request)

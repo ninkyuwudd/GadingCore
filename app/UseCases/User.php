@@ -92,6 +92,8 @@ class User
             'email' => $data['email'],
             'password' => $data['password']
         );
+        // Registration happens in the mobile app: long-lived session.
+        auth()->setTTL((int) config('jwt.mobile_ttl'));
         $token = auth()->attempt($credentials);
         $response = array(
             'token' => $token,

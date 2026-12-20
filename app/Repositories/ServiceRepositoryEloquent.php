@@ -186,6 +186,13 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
             });
         }
 
+        // Reports: branch A–Z (no branch last), then oldest first.
+        if (($data['sort'] ?? null) === 'branch_time') {
+            $model = $model->reorder()
+                ->orderByRaw('(SELECT LOWER(b_sort.name) FROM branches AS b_sort WHERE b_sort.id = services.branch_id) ASC NULLS LAST')
+                ->orderBy('services.created_at')->orderBy('services.id');
+        }
+
         return $model;
     }
 
@@ -318,8 +325,10 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
         // using DB transaction
         $this->model->getConnection()->beginTransaction();
         try {
-            // get last customer service booking number
-            $booking_code = $this->generateBookingCode();
+            // Order number <branch code>-<YYMM><no>, from the customer's branch.
+            $customer = \App\Entities\User::with('branches')->find($data['user_customer_id']);
+            $branch = $customer?->branches->first();
+            $booking_code = $branch ? \App\Support\BookingCode::next($branch) : $this->generateBookingCode();
 
             $booking_datetime = $data['booking_date'] . ' ' . $data['booking_time'];
 
@@ -804,7 +813,10 @@ class ServiceRepositoryEloquent extends BaseRepository implements ServiceReposit
     public function generateBookingCode()
     {
         // Demo bookings use a distinct prefix and must not affect real numbering.
-        $lastService = $this->model->select('booking_code')->where('booking_code', 'not like', 'DEMO%')->orderBy('created_at', 'desc')->first();
+        // Old-style numbers only (customers without a branch); branch numbers
+        // (001-26120001) are made by App\Support\BookingCode.
+        $lastService = $this->model->select('booking_code')->where('booking_code', 'not like', 'DEMO%')
+            ->where('booking_code', 'not like', '%-%')->orderBy('created_at', 'desc')->first();
         $lastBookingCode = isset($lastService->booking_code) ? $lastService->booking_code : '00000000';
         $lastBookingCode = substr($lastBookingCode, 4);
 

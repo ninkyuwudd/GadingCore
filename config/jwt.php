@@ -104,6 +104,12 @@ return [
     'ttl' => env('JWT_TTL', 7200),
 
     /*
+    | Lifetime of tokens issued to the mobile app (minutes). The app should not
+    | log users out by itself, so this is ~10 years; the web keeps 'ttl'.
+    */
+    'mobile_ttl' => env('JWT_MOBILE_TTL', 5256000),
+
+    /*
     |--------------------------------------------------------------------------
     | Refresh time to live
     |--------------------------------------------------------------------------

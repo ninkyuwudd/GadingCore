@@ -59,7 +59,7 @@ class ServiceController extends Controller
         $missing = $this->missingProfileFields(auth()->user());
         if (!empty($missing)) {
             return $this->error(
-                'Lengkapi profil Anda (termasuk alamat) sebelum membuat pesanan.',
+                'Lengkapi profil Anda (termasuk alamat dan cabang) sebelum membuat pesanan.',
                 ['profile_incomplete' => true, 'missing' => $missing],
                 422
             );
@@ -98,6 +98,8 @@ class ServiceController extends Controller
             'address_province' => $profile->address_province ?? null,
             'address_city' => $profile->address_city ?? null,
             'address_district' => $profile->address_district ?? null,
+            // The branch is part of the order number, so it is required.
+            'branch' => $user->branches()->exists() ? 'ok' : null,
         ];
 
         return array_keys(array_filter($required, fn ($value) => trim((string) $value) === ''));

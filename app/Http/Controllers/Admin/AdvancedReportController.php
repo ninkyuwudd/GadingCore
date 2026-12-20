@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ReportOrder;
 use App\Constants\Role;
 use App\Constants\Status;
 use App\Entities\Service;
@@ -123,6 +124,9 @@ class AdvancedReportController extends Controller
             'branch' => $r->service?->branch?->name ?? 'Belum diketahui', 'customer' => $r->service?->customer?->name, 'technician' => $r->service?->technician?->name,
             'rating' => $r->rating >= 1 && $r->rating <= 5 ? (float) $r->rating : null,
             'review' => $r->review, 'reviewed_at' => $r->created_at?->format('Y-m-d H:i:s')])->values()->all();
+        // Report order: branch A–Z, then oldest first.
+        $reviewRows = ReportOrder::sort($reviewRows, 'branch', 'reviewed_at')->all();
+        if ($repeat !== null) $repeat = ReportOrder::sort($repeat, 'branch', 'ordered_at')->all();
         $ratingBy = function ($key) use ($valid) {
             return $valid->groupBy(fn ($r) => $key === 'branch' ? ($r->service?->branch_id ?? 'unknown') : ($r->service?->user_technician_id ?? 'unknown'))
                 ->map(function ($group, $id) use ($key) { $first = $group->first(); return ['id' => $id, 'name' => ($key === 'branch' ? $first->service?->branch?->name : $first->service?->technician?->name) ?? 'Belum diketahui', 'count' => $group->count(), 'average' => round($group->avg('rating'), 2)]; })->values()->all();

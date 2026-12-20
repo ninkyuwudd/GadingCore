@@ -81,6 +81,10 @@ class BranchController extends Controller
     {
         try {
             $this->validator->with($request->all())->passesOrFail(ValidatorInterface::RULE_CREATE);
+            $request->validate(['code' => 'nullable|digits:3|unique:branches,code'], [
+                'code.digits' => 'Kode cabang harus 3 angka, contoh 001.',
+                'code.unique' => 'Kode cabang sudah dipakai cabang lain.',
+            ]);
 
             $branch = $this->branchUC->create($request->all());
 
@@ -91,6 +95,8 @@ class BranchController extends Controller
             return $this->success(trans('messages.branch_data_created'), $response);
         } catch (ValidatorException $e) {
             return $this->error(trans('messages.validation_error'), $e->getMessageBag(), 400);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->error(collect($e->errors())->flatten()->first(), $e->errors(), 422);
         } catch (\Exception $e) {
             return $this->error(trans('messages.internal_error'), $e->getMessage(), 500);
         }
@@ -100,6 +106,10 @@ class BranchController extends Controller
     {
         try {
             $this->validator->with($request->all())->passesOrFail(ValidatorInterface::RULE_UPDATE);
+            $request->validate(['code' => 'nullable|digits:3|unique:branches,code,' . $branch_id], [
+                'code.digits' => 'Kode cabang harus 3 angka, contoh 001.',
+                'code.unique' => 'Kode cabang sudah dipakai cabang lain.',
+            ]);
 
             $branch = $this->branchUC->update($branch_id, $request->all());
 
@@ -110,6 +120,8 @@ class BranchController extends Controller
             return $this->success(trans('messages.data_updated'), $response);
         } catch (ValidatorException $e) {
             return $this->error(trans('messages.validation_error'), $e->getMessageBag(), 400);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return $this->error(collect($e->errors())->flatten()->first(), $e->errors(), 422);
         } catch (\Exception $e) {
             return $this->error(trans('messages.internal_error'), $e->getMessage(), 500);
         }

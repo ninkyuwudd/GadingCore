@@ -140,6 +140,12 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
         // GET /v1/admin/storage-usage (photo storage indicator, Super Admin)
         Route::get('storage-usage', [Admin\StorageUsageController::class, 'index']);
         Route::get('performance', [Admin\PerformanceReportController::class, 'index']);
+        // Dashboard: technician status; technician profile (history + rating)
+        Route::get('technician-status', [Admin\TechnicianOverviewController::class, 'status']);
+        Route::get('technician/{id}/profile', [Admin\TechnicianOverviewController::class, 'profile'])->whereUuid('id');
+        // Laporan › Perjalanan Pesanan (Super Admin: all; Admin: own branches)
+        Route::get('order-journey', [Admin\OrderJourneyController::class, 'index']);
+        Route::get('order-journey/export', [Admin\OrderJourneyController::class, 'export']);
         Route::get('performance/export', [Admin\PerformanceReportController::class, 'export']);
         Route::get('advanced-analysis', [Admin\AdvancedReportController::class, 'index']);
         Route::get('advanced-analysis/export', [Admin\AdvancedReportController::class, 'export']);
@@ -194,6 +200,8 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
             Route::post('', [UserController::class, 'create']);
             // PUT /v1/admin/user/{user_id}
             Route::put('{user_id}', [UserController::class, 'update']);
+            // DELETE /v1/admin/user/{user_id} (soft delete, see DataDeletionController)
+            Route::delete('{user_id}', [Admin\DataDeletionController::class, 'user']);
         });
 
         Route::prefix('machine')->group(function() {
@@ -210,7 +218,7 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
             Route::get('{id}', [Admin\MasterMachineController::class, 'find']);
             Route::post('', [Admin\MasterMachineController::class, 'create']);
             Route::put('{id}', [Admin\MasterMachineController::class, 'update']);
-            Route::delete('{id}', [Admin\MasterMachineController::class, 'delete']);
+            Route::delete('{id}', [Admin\DataDeletionController::class, 'masterMachine']);
         });
 
         Route::prefix('banner')->group(function () {
@@ -238,6 +246,8 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
             Route::put('{branch_id}', [BranchController::class, 'update']);
             // GET /v1/admin/branch/{branch_id}
             Route::get('{branch_id}', [BranchController::class, 'getDetail']);
+            // DELETE /v1/admin/branch/{branch_id} (soft delete, see DataDeletionController)
+            Route::delete('{branch_id}', [Admin\DataDeletionController::class, 'branch']);
         });
 
         Route::prefix('service')->group(function() {
@@ -276,6 +286,14 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
         });
 
         Route::get('machine-labels', [Admin\CustomerActivationController::class, 'labels']);
+        // Quick suggestions for the note written when a booking is accepted.
+        Route::prefix('note-suggestion')->group(function () {
+            Route::get('', [Admin\NoteSuggestionController::class, 'index']);
+            Route::post('', [Admin\NoteSuggestionController::class, 'store']);
+            Route::put('reorder', [Admin\NoteSuggestionController::class, 'reorder']);
+            Route::put('{id}', [Admin\NoteSuggestionController::class, 'update'])->whereNumber('id');
+            Route::delete('{id}', [Admin\NoteSuggestionController::class, 'destroy'])->whereNumber('id');
+        });
         Route::prefix('customer')->group(function () {
             Route::get('', [Admin\CustomerController::class, 'index']);
             Route::post('pre-register', [Admin\CustomerActivationController::class, 'preRegister']);
@@ -287,7 +305,7 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
             Route::get('{id}', [Admin\CustomerController::class, 'find']);
             Route::post('', [Admin\CustomerController::class, 'create']);
             Route::put('{id}', [Admin\CustomerController::class, 'update']);
-            Route::delete('{id}', [Admin\CustomerController::class, 'delete']);
+            Route::delete('{id}', [Admin\DataDeletionController::class, 'customer']);
         });
     });
 });

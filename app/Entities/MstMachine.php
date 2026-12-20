@@ -3,6 +3,7 @@
 namespace App\Entities;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Prettus\Repository\Contracts\Transformable;
 use Prettus\Repository\Traits\TransformableTrait;
 
@@ -14,6 +15,8 @@ use Prettus\Repository\Traits\TransformableTrait;
 class MstMachine extends Model implements Transformable
 {
     use TransformableTrait;
+    // Deleted rows stay so bookings and history that point to them keep working.
+    use SoftDeletes;
 
     public $incrementing = false;
 

@@ -37,6 +37,8 @@ class ServiceBranchController extends Controller
             ]);
             $previousBranchId = $service->branch_id;
             $service->branch_id = $data['branch_id'];
+            // The order number follows its branch: next number of the new branch.
+            $service->booking_code = \App\Support\BookingCode::forBranch($service->booking_code, \App\Entities\Branch::find($data['branch_id']));
             $service->save();
             return [$service, $previousBranchId];
         });

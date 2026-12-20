@@ -125,7 +125,23 @@ class MachineController extends Controller
     public function delete($id)
     {
         try {
-            $item = $this->service->delete($id);
+            // Customers delete only their own machines, and not while a booking
+            // for it is still running. The row is kept (soft delete) for history.
+            $machine = \App\Entities\Machine::find($id);
+            if (!$machine || $machine->user_id !== auth()->id()) {
+                return $this->error('Mesin tidak ditemukan.', [], 404);
+            }
+            $open = \Illuminate\Support\Facades\DB::table('services')->where('machine_id', $id)
+                ->whereIn('status', [\App\Constants\Status::PENDING, \App\Constants\Status::ACCEPTED,
+                    \App\Constants\Status::ONGOING, \App\Constants\Status::ONGOING2,
+                    \App\Constants\Status::PROCESSING, \App\Constants\Status::VALIDATING])
+                ->exists();
+            if ($open) {
+                return $this->error('Mesin ini masih punya pesanan yang belum selesai.', [], 422);
+            }
+            $machine->deleted_by = auth()->id();
+            $machine->save();
+            $item = $machine->delete();
 
             $response = [];
 

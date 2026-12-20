@@ -66,7 +66,8 @@ class BranchRepositoryEloquent extends BaseRepository implements BranchRepositor
                 'id' => Str::uuid(),
                 'name' => $data['name'],
                 'description' => $data['description'],
-                'is_active' => $data['is_active']
+                'is_active' => $data['is_active'],
+                'code' => $data['code'] ?? null,
             ]);
 
             if (count($data['city_ids']) > 0) {
@@ -91,11 +92,11 @@ class BranchRepositoryEloquent extends BaseRepository implements BranchRepositor
         $this->model->getConnection()->beginTransaction();
 
         try {
-            $branch->update([
+            $branch->update(array_merge([
                 'name' => $data['name'],
                 'description' => $data['description'],
-                'is_active' => $data['is_active']
-            ]);
+                'is_active' => $data['is_active'],
+            ], !empty($data['code']) ? ['code' => $data['code']] : []));
 
             $branch->cities()->sync($data['city_ids']);
 

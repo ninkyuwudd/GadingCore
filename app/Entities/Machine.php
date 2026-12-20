@@ -3,6 +3,7 @@
 namespace App\Entities;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Prettus\Repository\Contracts\Transformable;
 use Prettus\Repository\Traits\TransformableTrait;
 
@@ -14,6 +15,8 @@ use Prettus\Repository\Traits\TransformableTrait;
 class Machine extends Model implements Transformable
 {
     use TransformableTrait;
+    // Deleted rows stay so bookings and history that point to them keep working.
+    use SoftDeletes;
 
     public $incrementing = false;
 
@@ -77,12 +80,12 @@ class Machine extends Model implements Transformable
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function masterMachine()
     {
-        return $this->hasOne(MstMachine::class, 'id', 'master_machine_id');
+        return $this->hasOne(MstMachine::class, 'id', 'master_machine_id')->withTrashed();
     }
 
     public function getImagePathFullAttribute()

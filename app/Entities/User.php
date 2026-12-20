@@ -4,6 +4,7 @@ namespace App\Entities;
 
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -17,6 +18,8 @@ class User extends Authenticatable implements JWTSubject, Transformable, MustVer
 {
     use HasApiTokens, HasFactory, Notifiable, HasRoles, TransformableTrait, Notifiable;
     use CreatedUpdatedBy;
+    // Deleted users stay in the table so their bookings and history keep working.
+    use SoftDeletes;
 
     public $incrementing = false;
 

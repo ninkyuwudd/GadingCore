@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ReportOrder;
 use App\Constants\Role;
 use App\Constants\Status;
 use App\Entities\Service;
@@ -166,9 +167,11 @@ class PerformanceReportController extends Controller
             unset($technician['duration_seconds'], $technician['duration_count']);
         }
         unset($technician);
-        usort($visits, fn ($a, $b) => strcmp($b['arrival'] ?? $b['schedule'] ?? '', $a['arrival'] ?? $a['schedule'] ?? ''));
+        // Report order: branch A–Z, then oldest first.
+        $visits = ReportOrder::sort($visits, 'branch', ['schedule', 'arrival'])->all();
+        $technicianOrders = ReportOrder::sort($technicianOrders, 'branch', 'created_at')->all();
         foreach ($machineData as &$machine) {
-            $machine['history'] = array_reverse($machine['history']);
+            $machine['history'] = ReportOrder::sort($machine['history'], 'branch', 'created_at')->all();
         }
         unset($machine);
         return [

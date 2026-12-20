@@ -69,8 +69,9 @@ class QualityWorkflowController extends Controller
         abort_if((clone $complaints)->count() > 5000 || (clone $claims)->count() > 5000, 422, 'Persempit periode laporan.');
         $policy = DB::table('service_warranty_policies')->where('effective_from', '<=', now())->orderByDesc('effective_from')->orderByDesc('id')->first();
         return ['filters' => $params, 'warranty_policy' => ['days' => (int) ($policy->days ?? 30), 'effective_from' => $policy->effective_from ?? null],
-            'complaints' => $complaints->orderByDesc('x.created_at')->get(['x.*', 's.booking_code', 'b.name as branch', 'customer.name as customer', 'assignee.name as assignee']),
-            'claims' => $claims->orderByDesc('x.created_at')->get(['x.*', 's.booking_code', 's.created_at as ordered_at', 'prev.booking_code as previous_booking', 'b.name as branch', 'customer.name as customer'])];
+            // Report order: branch A–Z, then oldest first.
+            'complaints' => \App\Support\ReportOrder::sort($complaints->get(['x.*', 's.booking_code', 'b.name as branch', 'customer.name as customer', 'assignee.name as assignee']), 'branch', 'created_at'),
+            'claims' => \App\Support\ReportOrder::sort($claims->get(['x.*', 's.booking_code', 's.created_at as ordered_at', 'prev.booking_code as previous_booking', 'b.name as branch', 'customer.name as customer']), 'branch', 'created_at')];
     }
 
     public function index(Request $request)

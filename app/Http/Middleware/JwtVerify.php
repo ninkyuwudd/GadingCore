@@ -33,6 +33,12 @@ class JwtVerify
             return $this->error('Akun tidak ditemukan. Silakan masuk kembali.', 'user_not_found', 401);
         }
 
+        // A deactivated (or deleted) account is signed out everywhere at once,
+        // even with a long-lived app token.
+        if (!$user->is_active) {
+            return $this->error('Akun Anda dinonaktifkan. Hubungi admin.', 'user_inactive', 401);
+        }
+
         return $next($request);
     }
 }

@@ -28,6 +28,10 @@ class Auth
         // on site may have no e-mail). 0812…, 62812… and +62812… are the same.
         $username = trim((string) $request['username']);
         $token = null;
+        // Mobile app: stay logged in (no automatic logout). Web: normal lifetime.
+        if (strtoupper((string) ($request['platform'] ?? 'MOBILE')) !== 'WEB') {
+            auth()->setTTL((int) config('jwt.mobile_ttl'));
+        }
         if (filter_var($username, FILTER_VALIDATE_EMAIL)) {
             $token = auth()->attempt(['email' => $username, 'password' => $request['password']]);
         } else {

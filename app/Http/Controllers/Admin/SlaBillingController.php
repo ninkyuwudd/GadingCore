@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Support\ReportOrder;
 use App\Constants\Role;
 use App\Constants\Status;
 use App\Entities\Service;
@@ -82,6 +83,9 @@ class SlaBillingController extends Controller
                 'total' => $this->rupiah((int) $invoice->total_cents), 'paid' => $this->rupiah($paid), 'remaining' => $this->rupiah(max(0, (int) $invoice->total_cents - $paid)),
                 'voided_at' => $invoice->voided_at, 'void_reason' => $invoice->void_reason, 'excluded' => $excluded, 'receipts' => $items, 'items' => json_decode($invoice->items_snapshot, true)];
         }
+        // Report order: branch A–Z, then oldest first.
+        $slaRows = ReportOrder::sort($slaRows, 'branch', 'created_at')->all();
+        $billing = ReportOrder::sort($billing, 'branch', 'issued_at')->all();
         return ['filters' => $input, 'cutoff' => $cutoff->format('Y-m-d H:i:s'), 'sla' => $slaRows,
             'policies' => $policies, 'holidays' => $holidays, 'invoices' => $billing,
             'billing_summary' => ['billed_period' => $this->rupiah($issuedPeriod), 'received_period' => $this->rupiah($receivedPeriod), 'outstanding_at_cutoff' => $this->rupiah($outstanding)]];
