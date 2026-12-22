@@ -57,11 +57,10 @@ class CustomerReportController extends Controller
 
     private function machines(string $id): Builder
     {
-        $query = Machine::query()->where('user_id', $id);
-        if (auth()->user()->type !== Role::TYPE_SUPER_ADMIN) {
-            $query->whereIn('id', $this->services($id)->select('machine_id')->whereNotNull('machine_id'));
-        }
-        return $query;
+        // Anyone allowed to open this customer (branch gate in customer(), and
+        // the branch filter in exportMaster) sees all its machines, not only
+        // those already tied to a work order.
+        return Machine::query()->where('user_id', $id);
     }
 
     private function summary(string $id): array
