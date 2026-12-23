@@ -302,6 +302,10 @@ Route::middleware(['jwt.auth', 'otp.verified'])->group(function () {
             Route::get('export-master', [Admin\CustomerReportController::class, 'exportMaster']);
             Route::get('{id}/overview', [Admin\CustomerReportController::class, 'overview']);
             Route::get('{id}/export-profile', [Admin\CustomerReportController::class, 'export']);
+            // Manage a customer's machines from the detail page (admin service).
+            Route::post('{id}/machine', [Admin\CustomerMachineController::class, 'store'])->whereUuid('id');
+            Route::put('{id}/machine/{machineId}', [Admin\CustomerMachineController::class, 'update'])->whereUuid('id')->whereUuid('machineId');
+            Route::delete('{id}/machine/{machineId}', [Admin\CustomerMachineController::class, 'destroy'])->whereUuid('id')->whereUuid('machineId');
             Route::get('{id}', [Admin\CustomerController::class, 'find']);
             Route::post('', [Admin\CustomerController::class, 'create']);
             Route::put('{id}', [Admin\CustomerController::class, 'update']);

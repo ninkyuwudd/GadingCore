@@ -152,9 +152,17 @@ class CustomerRepositoryEloquent extends BaseRepository implements CustomerRepos
                 'address_postal_code' => $data['address_postal_code'] ?? null,
             ]);
 
-            $this->syncMachines($item, $data['machines'] ?? [], true);
+            // Only touch machines when the caller actually sent them. The
+            // "Edit Profil" form omits machines, and machine add/edit/delete is
+            // handled by its own endpoints, so a profile-only update must not
+            // remove the customer's machines.
+            if (array_key_exists('machines', $data)) {
+                $this->syncMachines($item, $data['machines'], true);
+            }
 
-            $item->branches()->sync($data['branch_id']);
+            if (!empty($data['branch_id'])) {
+                $item->branches()->sync($data['branch_id']);
+            }
             DB::commit();
 
             return $item;
