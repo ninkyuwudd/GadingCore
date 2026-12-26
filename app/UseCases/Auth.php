@@ -38,7 +38,7 @@ class Auth
             $phone = preg_replace('/[\s()\-]/', '', $username);
             if (str_starts_with($phone, '+62')) $phone = '0' . substr($phone, 3);
             elseif (str_starts_with($phone, '62')) $phone = '0' . substr($phone, 2);
-            if (preg_match('/^08[0-9]{6,13}$/', $phone)) {
+            if (preg_match('/^08[1-9][0-9]{5,11}$/', $phone)) {
                 $rest = substr($phone, 1);
                 foreach ([$phone, '62' . $rest, '+62' . $rest] as $variant) {
                     if ($token = auth()->attempt(['mobile_number' => $variant, 'password' => $request['password']])) {

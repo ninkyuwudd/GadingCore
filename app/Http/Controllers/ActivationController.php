@@ -60,7 +60,7 @@ class ActivationController extends Controller
 
         try {
             $data = $request->validate([
-                'mobile_number' => ['required', 'string', 'regex:/^(\+62|62|0)8[1-9][0-9]{5,12}$/'],
+                'mobile_number' => ['required', 'string', 'regex:/^(\+62|62|0)8[1-9][0-9]{5,11}$/'],
                 'email' => 'nullable|email|max:255',
                 'password' => 'required|string|min:8',
             ]);

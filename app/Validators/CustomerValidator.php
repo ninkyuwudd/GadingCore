@@ -21,7 +21,7 @@ class CustomerValidator extends LaravelValidator
         ValidatorInterface::RULE_CREATE => [
             'full_name' => 'required|string',
             'email' => 'required|email|unique:users',
-            'mobile_number' => 'required|string|unique:users',
+            'mobile_number' => ['required', 'string', 'unique:users', 'regex:/^(\+62|62|0)8[1-9][0-9]{5,11}$/'],
             'company_name' => 'required|string',
             'branch_id' => 'required|string|exists:branches,id',
             'address_detail' => 'nullable|string',
@@ -43,7 +43,7 @@ class CustomerValidator extends LaravelValidator
         ValidatorInterface::RULE_UPDATE => [
             'full_name' => 'required|string',
             'email' => 'required|email',
-            'mobile_number' => 'required|string',
+            'mobile_number' => ['required', 'string', 'regex:/^(\+62|62|0)8[1-9][0-9]{5,11}$/'],
             'company_name' => 'required|string',
             'branch_id' => 'required|string|exists:branches,id',
             'address_detail' => 'nullable|string',
